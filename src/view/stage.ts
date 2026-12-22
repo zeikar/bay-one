@@ -146,7 +146,7 @@ export class Stage {
     if (smoking) {
       this.untilPuff = 0.06;
     } else if (run.slip > 1.5 && !run.report) {
-      const { x, y } = run.car.motors.some((m) => m.axle === 'rear') ? run.rearPose : run.frontPose;
+      const { x, y } = run.slipping === 'rear' ? run.rearPose : run.frontPose;
       this.puffs.add(new THREE.Vector3(x - 0.1, y - run.car.wheelRadius + 0.05, 0.6), palette.track, 0.7, new THREE.Vector3(-2, 0.7, 0), 0.6);
       this.untilPuff = 0.04;
     }

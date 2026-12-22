@@ -25,6 +25,10 @@ export interface Strings {
   noPlace: string;
   full: string;
   letGo: string;
+  /** Parts the car had no room left for. */
+  cameOff: (n: number) => string;
+  /** What a screen reader says of the car. */
+  carKeys: string;
   remove: string;
   undo: string;
   gearEnds: { fast: string; strong: string };

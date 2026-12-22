@@ -38,6 +38,13 @@ describe('what a change does to the car', () => {
 });
 
 describe('several motors', () => {
+  it('make their own axle heavier to turn, more so in a stronger gear', () => {
+    const { rotorInertia } = build({ parts: [battery(0), motor(0.4)] });
+    expect(rotorInertia.rear).toBe(0);
+    expect(rotorInertia.front).toBeGreaterThan(0);
+    expect(build({ gear: 9, parts: [battery(0), motor(0.4)] }).rotorInertia.front).toBeCloseTo(rotorInertia.front * 4, 9);
+  });
+
   const both = build({ parts: [battery(0), motor(-0.4), motor(0.4)] });
 
   it('each turn the wheels they are nearer to', () => {
@@ -78,7 +85,15 @@ describe('several batteries', () => {
     expect(series.volts).toBe(one.volts * 2);
     expect(parallel.volts).toBeCloseTo(one.volts, 9);
     expect(parallel.ohms).toBeCloseTo(one.ohms / 2, 9);
+    expect(series.ohms).toBeCloseTo(one.ohms * 2, 9);
     expect(series.joules).toBe(parallel.joules);
+  });
+
+  it('of different voltages settle where the current out of one is the current into the other', () => {
+    const only = (size: 'small' | 'large'): { volts: number; ohms: number } => build({ parts: [battery(0, size), motor(-0.4)] }).supply!;
+    const [low, high] = [only('small'), only('large')];
+    const { volts } = build({ parts: [battery(0), battery(0.5, 'large'), motor(-0.4)] }).supply!;
+    expect((high.volts - volts) / high.ohms).toBeCloseTo((volts - low.volts) / low.ohms, 6);
   });
 });
 
@@ -95,6 +110,14 @@ describe('heat', () => {
   it('is only carried away by a heatsink that touches the motor', () => {
     const far = build({ parts: [motor(-0.4), sink(0.4, 0.045)] }).motors[0]!;
     expect(far.coolingRate).toBe(build({}).motors[0]!.coolingRate);
+  });
+
+  it('is shared out when a heatsink touches two motors', () => {
+    const bare = build({}).motors[0]!.coolingRate;
+    const gain = (...at: number[]): number[] =>
+      build({ parts: [...at.map((x) => motor(x)), sink(-0.5, 0.265)] }).motors.map((m) => m.coolingRate - bare);
+    const [alone] = gain(-0.4);
+    expect(gain(-0.4, -0.62)).toEqual([expect.closeTo(alone! / 2, 9), expect.closeTo(alone! / 2, 9)]);
   });
 
   it('falls back to the air around it, and no further', () => {

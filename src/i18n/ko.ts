@@ -37,6 +37,8 @@ export const ko: Strings = {
   noPlace: '딛고 설 자리가 필요해요.',
   full: '더 놓을 자리가 없어요.',
   letGo: '여기서 놓으면 떼어내요.',
+  cameOff: (n) => `자리가 없어서 부품 ${n}개를 떼어냈어요. 되돌리기를 누르면 다시 붙어요.`,
+  carKeys: '차. 왼쪽과 오른쪽 화살표로 부품을 고르고, Shift와 함께 누르면 옮기고, Delete로 떼어내요.',
   remove: '떼어내기',
   undo: '되돌리기',
   gearEnds: { fast: '빠르게', strong: '힘세게' },

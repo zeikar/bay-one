@@ -19,7 +19,7 @@ npm test
 npm run build
 ```
 
-Drag a part from the board onto the car, or click it to have it put on. Drag it off again to remove it, or select it and press Delete. Ctrl+Z (Cmd+Z on a Mac) undoes.
+Drag a part from the board onto the car, or click it to have it put on. Drag it off again to remove it, or select it and press Delete. With the keyboard, Tab to the car: the arrow keys pick a part, and with Shift they move it. Ctrl+Z (Cmd+Z on a Mac) undoes.
 
 Hold Space (or the pedal button) to drive. Enter raises the shutter, and brings you back once a run is over.
 

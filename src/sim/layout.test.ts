@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Placed } from './blueprint';
-import { anyPlace, findPlace, settle, sizeOf } from './layout';
+import { anyPlace, findPlace, placeBeside, settle, sizeOf } from './layout';
 
 const battery = { part: 'battery', size: 'small' } as const;
 const motor = { part: 'motor', size: 'small' } as const;
@@ -35,12 +35,36 @@ it('leaves a car that already stands exactly as it is', () => {
   expect(settle('light', car)).toEqual(car);
 });
 
-it('leaves off what no longer fits on a shorter car', () => {
-  expect(settle('light', [at(motor, -1.05), at(battery, 0)])).toEqual([at(battery, 0)]);
+it('moves what no longer fits on a shorter car to the nearest place on it', () => {
+  expect(settle('light', [at(motor, -1.05), at(battery, 0)])).toEqual([at(motor, -0.8), at(battery, 0)]);
 });
 
-it('keeps two of the same part in the same place from becoming one on top of the other or both', () => {
-  expect(settle('light', [at(battery, 0), at(battery, 0)])).toHaveLength(1);
+it('never loses a part because the one under it was moved', () => {
+  // The upper battery comes down where the lower one now is, a little to the side.
+  const moved = settle('light', [at(battery, 0.2, 0.285), at(battery, 0.4)]);
+  expect(moved).toHaveLength(2);
+  expect(moved[1]).toEqual(at(battery, 0.4));
+  expect(settle('light', moved)).toEqual(moved);
+});
+
+it('leaves a part off only when there is no room for it anywhere', () => {
+  const parts: Placed[] = [];
+  for (let next = anyPlace('light', parts, battery); next && parts.length < 200; next = anyPlace('light', parts, battery)) parts.push(next);
+  expect(settle('light', [...parts, at(battery, 0)])).toHaveLength(parts.length);
+  expect(Math.max(...parts.map((p) => p.y + sizeOf(battery).h))).toBeLessThanOrEqual(2);
+});
+
+it('moves a part sideways past what is in its way', () => {
+  const inTheWay = at(battery, 0);
+  expect(placeBeside('light', [], at(motor, -0.4), 1)).toEqual(at(motor, -0.35));
+  expect(placeBeside('light', [inTheWay], at(motor, -0.25), 1)?.x).toBeGreaterThan(-0.25);
+  expect(placeBeside('light', [], at(motor, 0.8), 1)).toBeNull();
+});
+
+it('never lets two parts share a place', () => {
+  const [a, b] = settle('light', [at(battery, 0), at(battery, 0)]);
+  expect(a).toEqual(at(battery, 0));
+  expect(b).not.toEqual(a);
 });
 
 it('puts a heatsink nobody has placed on a motor that has none', () => {

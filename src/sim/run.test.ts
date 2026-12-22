@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Blueprint, Placed } from './blueprint';
 import { firstCar } from './blueprint';
-import { bridge } from './hill';
+import { bridge, hillAt } from './hill';
 import { anyPlace, settle } from './layout';
 import { chassis, gear, loose, wheels } from './parts';
 import type { Outcome, Report } from './run';
@@ -94,6 +94,67 @@ it('says what the wheels were doing when the motor burnt', () => {
   const spinning = floorIt({ gear: 9 });
   expect(spinning).toMatchObject({ outcome: 'burnt', wheels: 'spinning' });
   expect(spinning.forces.grip).toBeLessThan(spinning.forces.needed);
+});
+
+it('keeps every overweight car out of the far bank, whichever wheels it drives', () => {
+  const strong: Partial<Blueprint>[] = [
+    // Thrown out of the ditch by its spinning front wheels, once.
+    { chassis: 'long', gear: 11.5, wiring: 'series', parts: [battery('large', 0.3), battery('large', -0.2), { ...motor('large', 0.25), y: 0.405 }, motor('large', -0.65)] },
+    // Burns out before the bridge and rolls on.
+    { chassis: 'long', wheels: 'mud', gear: 7.5, parts: [{ ...battery('large', -0.1), y: 0.96 }, { ...battery('small', -0.1), y: 1.32 }, motor('small', -0.4)] },
+  ];
+  for (const change of strong) {
+    const run = new Run({ ...firstCar, ...change });
+    expect(run.car.totalMass).toBeGreaterThan(bridge.maxMass);
+    let furthest = 0;
+    for (let t = 0; t < 30 && !run.report; t += DT) {
+      run.step(true);
+      furthest = Math.max(furthest, run.bodyPose.x);
+    }
+    expect(furthest).toBeLessThan(bridge.to);
+    run.free();
+  }
+});
+
+it('turns the wheels a motor is nearer to', () => {
+  for (const [x, driven, idle] of [[0.4, 'frontPose', 'rearPose'], [-0.4, 'rearPose', 'frontPose']] as const) {
+    const run = new Run({ ...firstCar, gear: 16, parts: [battery('large'), motor('small', x)] });
+    // Under half a turn, where an angle would start over.
+    for (let t = 0; t < 0.1; t += DT) run.step(true);
+    expect(run[driven].angle).toBeLessThan(run[idle].angle - 0.1);
+    run.free();
+  }
+});
+
+it('drains the battery by the power drawn from it', () => {
+  const run = new Run({ ...firstCar, parts: [battery('large'), motor('small')] });
+  const { supply, motors } = run.car;
+  run.step(true);
+  const amps = supply!.volts / (supply!.ohms + motors[0]!.ohms);
+  expect(1 - run.charge).toBeCloseTo((amps * supply!.volts * DT) / supply!.joules, 9);
+  run.free();
+});
+
+it('leaves motors that burnt earlier out of the evidence', () => {
+  const report = floorIt({ gear: 7, wiring: 'series', parts: [motor('medium', 0.35), motor('small', -0.45), { ...battery('large', -0.55), y: 0.265 }] });
+  expect(report).toMatchObject({ outcome: 'slipped', burnt: 1, motors: 2 });
+  expect(report.forces.grip).toBeLessThan(report.forces.needed);
+  // When the last one goes, it is what the tag is about.
+  const all = floorIt({ gear: 4.5, parts: [battery('small', -0.1), battery('small', 0.17), motor('small'), motor('small', 0.45)] });
+  expect(all).toMatchObject({ outcome: 'burnt', burnt: 2, motors: 2 });
+  expect(all.forces.motor).toBeGreaterThan(0);
+});
+
+it('keeps parts that stick out from passing through the road', () => {
+  const run = new Run({ ...firstCar, gear: 14, parts: [battery('large', -0.55), motor('medium', -0.1), { ...battery('small', -0.1), y: 0.96 }] });
+  for (let t = 0; t < 60 && !run.report; t += DT) run.step(true);
+  expect(run.report?.outcome).toBe('flipped');
+  const { x, y, angle } = run.bodyPose;
+  for (const side of [-0.23, 0.03]) {
+    const corner = { x: x + side * Math.cos(angle) - 1.2 * Math.sin(angle), y: y + side * Math.sin(angle) + 1.2 * Math.cos(angle) };
+    expect(corner.y).toBeGreaterThan(hillAt(corner.x).y - 0.05);
+  }
+  run.free();
 });
 
 it('keeps going on the motors that are left when one burns out', () => {

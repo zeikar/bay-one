@@ -70,6 +70,8 @@ export class Run {
   bridgeDown = false;
   /** How much faster the driven tyres turn than the ground passes, in m/s. */
   slip = 0;
+  /** Which axle that is. */
+  slipping: Axle = 'rear';
   /** Metres per second along the road, uphill positive. */
   speed = 0;
   report: Report | null = null;
@@ -186,7 +188,11 @@ export class Run {
     const here = hillAt(x);
     const v = this.body.linvel();
     this.speed = v.x * Math.cos(here.slope) + v.y * Math.sin(here.slope);
-    this.slip = Math.max(0, ...this.drivenAxles().map((axle) => this.surfaceSpeed(axle) - this.speed));
+    this.slip = 0;
+    for (const axle of this.drivenAxles()) {
+      const slip = this.surfaceSpeed(axle) - this.speed;
+      if (slip > this.slip) [this.slip, this.slipping] = [slip, axle];
+    }
 
     if (this.trace.length <= this.seconds / TRACE_SECONDS) this.trace.push({ road: here.road, temps: [...this.temps] });
 
@@ -207,22 +213,17 @@ export class Run {
     this.deadFor = this.missing && pedal ? this.deadFor + DT : 0;
     this.flippedFor = Math.cos(this.body.rotation()) < 0.2 ? this.flippedFor + DT : 0;
 
+    const tooHeavy = this.car.totalMass > bridge.maxMass && x > bridge.from + 0.5;
+    // Even with its motor already burnt, rolling on.
+    if (tooHeavy && !this.bridgeDown) this.breakBridge();
     if (this.ending) {
       this.ending.in -= DT;
       if (this.ending.in <= 0) this.report = this.ending.report;
       return;
     }
 
-    if (this.car.totalMass > bridge.maxMass && x > bridge.from + 0.5) {
-      this.world.removeCollider(this.planks, true);
-      this.bridgeDown = true;
-      // The planks catch the wheels, or a fast car would fly over the gap.
-      for (const part of [this.body, this.rear, this.front]) {
-        const { x: vx, y: vy } = part.linvel();
-        part.setLinvel({ x: vx * 0.1, y: vy }, true);
-      }
-      this.endSoon('bridge', here);
-    } else if (x >= SUMMIT_X) this.report = this.write('summit', here.road, here.slope);
+    if (tooHeavy) this.endSoon('bridge', here);
+    else if (x >= SUMMIT_X) this.report = this.write('summit', here.road, here.slope);
     else if (this.burnOut()) {
       // Once the tyres have let go, the slope that beat them is the one at the furthest point.
       this.endSoon('burnt', { road: here.road, slope: this.lostGrip() ? this.bestSlope : here.slope });
@@ -236,6 +237,19 @@ export class Run {
     }
   }
 
+  private breakBridge(): void {
+    this.world.removeCollider(this.planks, true);
+    this.bridgeDown = true;
+    // The planks catch the wheels, or a fast car would fly over the gap.
+    for (const part of [this.body, this.rear, this.front]) {
+      const { x, y } = part.linvel();
+      part.setLinvel({ x: x * 0.1, y: Math.min(0, y) }, true);
+      part.setAngvel(part.angvel() * 0.1, true);
+    }
+    // And whatever still bounces, the far bank stops: too heavy never gets across.
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.1, 10).setTranslation(bridge.to + 0.1, 10 - bridge.depth).setFriction(0));
+  }
+
   /** Burns out whatever has passed its limit. True when that leaves no motor running. */
   private burnOut(): boolean {
     this.car.motors.forEach((motor, i) => {
@@ -243,13 +257,25 @@ export class Run {
       this.burnt[i] = true;
       this.lastBurnt = i;
     });
+    return this.allBurnt();
+  }
+
+  private allBurnt(): boolean {
     return this.burnt.length > 0 && this.burnt.every(Boolean);
   }
 
-  /** The axles a motor still turns, or did until the last one burnt. */
+  /**
+   * Motors that had already given out. When none is left the last one doesn't count as one of them, or
+   * there would be nothing to say about what the car was doing when it gave.
+   */
+  private gone(): boolean[] {
+    const all = this.allBurnt();
+    return this.burnt.map((burnt, i) => burnt && !(all && i === this.lastBurnt));
+  }
+
   private drivenAxles(): Axle[] {
-    const running = this.car.motors.filter((_, i) => !this.burnt[i] || i === this.lastBurnt);
-    return [...new Set(running.map((m) => m.axle))];
+    const gone = this.gone();
+    return [...new Set(this.car.motors.filter((_, i) => !gone[i]).map((m) => m.axle))];
   }
 
   /** How fast an axle's tyres pass over the ground if they don't slip. */
@@ -257,9 +283,8 @@ export class Run {
     return -this[axle].angvel() * this.car.wheelRadius;
   }
 
-  /** Forces as they were before the last motor burnt, or there would be none to compare. */
   private forces(slope: number): Forces {
-    return climbForces(this.car, slope, this.burnt.map((b, i) => b && i !== this.lastBurnt));
+    return climbForces(this.car, slope, this.gone());
   }
 
   /** Spinning alone isn't it: a strong car spins its wheels while it pulls away. */

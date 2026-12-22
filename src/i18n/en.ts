@@ -37,6 +37,8 @@ export const en: Strings = {
   noPlace: 'It needs something to stand on.',
   full: 'There’s no room left for that.',
   letGo: 'Let go to take it off.',
+  cameOff: (n) => (n === 1 ? 'One part had no room left and came off. Undo puts it back.' : `${n} parts had no room left and came off. Undo puts them back.`),
+  carKeys: 'The car. Left and right pick a part, with Shift they move it, and Delete takes it off.',
   remove: 'Take it off',
   undo: 'Undo',
   gearEnds: { fast: 'Faster', strong: 'Stronger' },

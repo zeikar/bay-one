@@ -15,6 +15,8 @@ const REACH = 0.4;
 /** Height counts for less than sideways: a part let go above its place drops into it. */
 const DROP = 0.5;
 const HAIR = 0.001;
+/** Every `x` a part can be put at, well past both ends of the longest car. */
+const columns = Array.from({ length: 81 }, (_, i) => round((i - 40) * SNAP));
 
 export const sizeOf = (p: Pick<Placed, 'part' | 'size'>): Size => (loose[p.part] as Record<string, Size>)[p.size]!;
 
@@ -57,13 +59,12 @@ function free(others: Placed[], p: Placed): boolean {
   return box.top <= TALLEST && !overlap(box, roof) && others.every((other) => !overlap(box, boxOf(other)));
 }
 
-/** The place nearest to (x, y) where the part can stand, or null when that is too far from the car. */
-export function findPlace(frame: keyof typeof chassis, others: Placed[], part: Pick<Placed, 'part' | 'size'>, x: number, y: number): Placed | null {
+/** The place nearest to (x, y) where the part can stand, or null when there is none within `reach`. */
+export function findPlace(frame: keyof typeof chassis, others: Placed[], part: Pick<Placed, 'part' | 'size'>, x: number, y: number, reach = REACH): Placed | null {
   let best: Placed | null = null;
-  let nearest = REACH;
-  const middle = Math.round(x / SNAP);
-  for (let i = middle - 8; i <= middle + 8; i++) {
-    const at = round(i * SNAP);
+  let nearest = reach;
+  for (const at of columns) {
+    if (Math.abs(at - x) >= nearest) continue;
     for (const support of supports(frame, others, at)) {
       const candidate = { part: part.part, size: part.size, x: at, y: round(support) } as Placed;
       const distance = Math.hypot(at - x, (candidate.y - y) * DROP);
@@ -74,6 +75,17 @@ export function findPlace(frame: keyof typeof chassis, others: Placed[], part: P
     }
   }
   return best;
+}
+
+/** The next place to one side of where a part stands, staying as near its height as it can. */
+export function placeBeside(frame: keyof typeof chassis, others: Placed[], p: Placed, side: -1 | 1): Placed | null {
+  const further = columns.filter((x) => (x - p.x) * side > HAIR).sort((a, b) => (a - b) * side);
+  for (const x of further) {
+    const heights = supports(frame, others, x).map(round).sort((a, b) => Math.abs(a - p.y) - Math.abs(b - p.y));
+    const y = heights.find((height) => free(others, { ...p, x, y: height }));
+    if (y !== undefined) return { ...p, x, y };
+  }
+  return null;
 }
 
 /** A place for a part nobody has pointed at: as low as possible, then as near the middle. */
@@ -98,19 +110,28 @@ export function anyPlace(frame: keyof typeof chassis, others: Placed[], part: Pi
 }
 
 /**
- * Lets everything that has lost its footing drop onto whatever is below it. What stands stays exactly
- * where it is, and what no longer fits on the car is left off.
+ * Lets everything that has lost its footing drop onto whatever is below it, or move to the nearest
+ * place when it can't land there. What stands stays exactly where it is. A part is left off only when
+ * the car has no room for it at all.
  */
 export function settle(frame: keyof typeof chassis, parts: Placed[]): Placed[] {
   const standing: Placed[] = [];
   const landed = new Map<Placed, Placed>();
+  const put = (p: Placed, now: Placed): void => {
+    standing.push(now);
+    landed.set(p, now);
+  };
+  const homeless: Placed[] = [];
   for (const p of [...parts].sort((a, b) => a.y - b.y)) {
     const heights = supports(frame, standing, p.x).map(round).filter((y) => y <= p.y + HAIR);
     const y = heights.sort((a, b) => b - a).find((height) => free(standing, { ...p, y: height }));
-    if (y === undefined) continue;
-    const now = { ...p, y };
-    standing.push(now);
-    landed.set(p, now);
+    if (y === undefined) homeless.push(p);
+    else put(p, { ...p, y });
+  }
+  // Only once the others stand, so none of them loses its place to one of these.
+  for (const p of homeless) {
+    const place = findPlace(frame, standing, p, p.x, p.y, Infinity);
+    if (place) put(p, place);
   }
   // In the order they were given, so the same car is the same blueprint.
   return parts.flatMap((p) => landed.get(p) ?? []);
