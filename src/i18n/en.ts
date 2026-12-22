@@ -44,9 +44,11 @@ export const en: Strings = {
       case 'burnt':
         return {
           title: `The motor burnt out at ${at}`,
-          why: r.standing
-            ? 'The car had almost stopped with the current still flowing. A motor that can’t turn makes nothing but heat.'
-            : 'The harder a motor works, the more current it draws, and the faster it heats up.',
+          why: {
+            stopped: 'The motor was stuck with the current still flowing. A motor that can’t turn makes nothing but heat.',
+            spinning: 'The tyres lost the ground first. The wheels spun, the car stayed put, and the motor kept heating up.',
+            gripping: 'The harder a motor works, the more current it draws, and the faster it heats up.',
+          }[r.wheels],
         };
       case 'slipped':
         return { title: `The wheels spun at ${at}`, why: 'The motor had force to spare, but the tyres couldn’t hold the ground. They hold only as well as the weight on the back wheels lets them.' };

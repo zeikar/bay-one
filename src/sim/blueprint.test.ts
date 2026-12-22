@@ -21,3 +21,7 @@ it.each([
 it('drops anything it does not know', () => {
   expect(parseBlueprint(JSON.stringify({ ...firstCar, note: 'hi' }))).toEqual(firstCar);
 });
+
+it('moves a gear between two notches to the nearest one', () => {
+  expect(parseBlueprint(JSON.stringify({ ...firstCar, gear: 4.3333 }))?.gear).toBe(4.5);
+});

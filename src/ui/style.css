@@ -83,6 +83,10 @@ button {
   inset: auto 0 0;
 }
 
+.board[inert] {
+  visibility: hidden;
+}
+
 .above {
   position: absolute;
   right: 1.25rem;

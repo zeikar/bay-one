@@ -61,6 +61,43 @@ it('tips over backwards with the weight at the back and too strong a gear', () =
   expect(floorIt({ battery: 'large', mount: 'rear', motor: 'medium', gear: 14 }).outcome).toBe('flipped');
 });
 
+it('keeps every overweight car on the near side of the ditch', () => {
+  for (const gear of [4, 8, 12, 16]) {
+    const run = new Run({ ...firstCar, chassis: 'long', battery: 'large', motor: 'large', wheels: 'mud', gear });
+    for (let t = 0; t < 30 && !run.report; t += DT) run.step(true);
+    expect(run.report?.outcome).toBe('bridge');
+    expect(run.bodyPose.x).toBeLessThan(bridge.to);
+    expect(run.bodyPose.y).toBeLessThan(0.2);
+    run.free();
+  }
+});
+
+it('says what the wheels were doing when the motor burnt', () => {
+  expect(floorIt()).toMatchObject({ outcome: 'burnt', wheels: 'gripping' });
+  const spinning = floorIt({ gear: 9 });
+  expect(spinning).toMatchObject({ outcome: 'burnt', wheels: 'spinning' });
+  expect(spinning.forces.grip).toBeLessThan(spinning.forces.needed);
+});
+
+it('lets a car that rolled back take another run at the hill', () => {
+  const run = new Run({ ...firstCar, battery: 'medium', gear: 12 });
+  for (let t = 0; t < 20 && run.best < 35; t += DT) run.step(true);
+  for (let t = 0; t < 30 && run.bodyPose.x > 9; t += DT) run.step(false);
+  const before = run.best;
+  for (let t = 0; t < 60 && !run.report; t += DT) run.step(true);
+  expect(run.best).toBeGreaterThan(before + 20);
+  run.free();
+});
+
+it('does not count what a burnt car rolls on', () => {
+  const run = new Run({ ...firstCar, gear: 8 });
+  for (let t = 0; t < 60 && !run.burnt; t += DT) run.step(true);
+  const { best } = run;
+  for (let t = 0; t < 10 && !run.report; t += DT) run.step(true);
+  expect(run.best).toBe(best);
+  run.free();
+});
+
 it('blames the tyres when they are what gave', () => {
   const { forces } = floorIt({ gear: 16 });
   expect(forces.grip).toBeLessThan(forces.needed);

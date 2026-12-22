@@ -14,6 +14,8 @@ import { repairTag } from './ui/tag';
 import { Stage } from './view/stage';
 
 const DOOR_SECONDS = 0.7;
+/** The way back appears where the pedal was, so a tap meant for the pedal must not press it. */
+const BACK_AFTER_MS = 700;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 
 /** The blueprint in the page's address, so a reload keeps the car and a link shares it. */
@@ -37,7 +39,8 @@ function openStage(): Stage | null {
 async function open(): Promise<void> {
   document.documentElement.lang = language;
   // The road signs are drawn once, so their font has to be here first.
-  await Promise.all([loadPhysics(), document.fonts.load('92px "Do Hyeon"', '0123456789m')]);
+  const signs = document.fonts.load('92px "Do Hyeon"', '0123456789mkg').catch((error: unknown) => console.error(error));
+  await Promise.all([loadPhysics(), signs]);
   const stage = openStage();
   if (!stage) {
     ui.append(el('p', { className: 'notice' }, text.noWebgl));
@@ -50,6 +53,7 @@ async function open(): Promise<void> {
   let pedal = false;
   let furthest = 0;
   let owed = 0;
+  let lastFocus: Element | null = null;
 
   const dash = new Dash();
   const board = new Board(blueprint, (b) => {
@@ -63,7 +67,7 @@ async function open(): Promise<void> {
   ui.append(slip, board.root);
   stage.showCar(blueprint);
 
-  const cover = new ResizeObserver(() => stage.setCovered(board.root.isConnected ? board.root.offsetHeight : 0));
+  const cover = new ResizeObserver(() => stage.setCovered(board.root.inert ? 0 : board.root.offsetHeight));
   cover.observe(board.root);
   stage.setCovered(board.root.offsetHeight);
 
@@ -73,7 +77,9 @@ async function open(): Promise<void> {
     pedal = false;
     owed = 0;
     slip.replaceChildren();
-    board.root.remove();
+    lastFocus = document.activeElement;
+    // Hidden rather than removed, which would scroll the board back to its start.
+    board.root.inert = true;
     ui.append(dash.root);
     dash.show(run);
     stage!.setCovered(0);
@@ -87,7 +93,9 @@ async function open(): Promise<void> {
     pedal = false;
     dash.root.remove();
     back.remove();
-    ui.append(board.root);
+    board.root.inert = false;
+    if (lastFocus instanceof HTMLElement) lastFocus.focus();
+    stage!.setCovered(board.root.offsetHeight);
     stage!.garage.openDoor(0);
     stage!.showCar(blueprint);
     stage!.render(null, 0, true);
@@ -98,6 +106,8 @@ async function open(): Promise<void> {
     stage!.outside.plantFlag(furthest);
     slip.replaceChildren(repairTag(done.report!, motors[blueprint.motor].maxTemp));
     dash.root.remove();
+    back.disabled = true;
+    setTimeout(() => (back.disabled = false), BACK_AFTER_MS);
     ui.append(back);
   }
 
@@ -113,20 +123,24 @@ async function open(): Promise<void> {
   dash.pedal.addEventListener('contextmenu', (e) => e.preventDefault());
 
   addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && run) {
+    if (e.code === 'Space' && run && !run.report) {
       // Also keeps a held pedal from pressing whichever button has focus.
       e.preventDefault();
-      if (!run.report) pedal = true;
-    } else if (e.code === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
+      pedal = true;
+    } else if (e.code === 'Enter' && e.repeat) {
+      e.preventDefault();
+    } else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
       if (!run) goOut();
       else if (run.report) goBack();
     }
   });
   addEventListener('keyup', (e) => {
     if (e.code !== 'Space') return;
-    if (run) e.preventDefault();
+    if (run && !run.report) e.preventDefault();
     pedal = false;
   });
+  // Someone else's link, opened in this tab. Our own changes to the address don't come through here.
+  addEventListener('hashchange', () => location.reload());
   addEventListener('blur', () => (pedal = false));
 
   let last = performance.now();

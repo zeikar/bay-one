@@ -77,7 +77,7 @@ export class Stage {
       const at = this.car!.motorPosition();
       this.puffs.add(at, run.burnt ? 0x3a3835 : 0xd9d9d4, run.burnt ? 1.1 : 0.5, new THREE.Vector3(-0.3, 1.3, 0), 1.3);
       this.untilPuff = 0.06;
-    } else if (run.slip > 1.5) {
+    } else if (run.slip > 1.5 && !run.report) {
       const { x, y } = run.rearPose;
       this.puffs.add(new THREE.Vector3(x - 0.1, y - run.car.wheelRadius + 0.05, 0.6), palette.track, 0.7, new THREE.Vector3(-2, 0.7, 0), 0.6);
       this.untilPuff = 0.04;

@@ -42,5 +42,6 @@ export function parseBlueprint(json: string): Blueprint | null {
   }
   if (typeof b.gear !== 'number' || !(b.gear >= gear.min && b.gear <= gear.max)) return null;
   const { v, chassis: frame, battery, mount, motor, gear: ratio, wheels: tyres, heatsink } = b as unknown as Blueprint;
-  return { v, chassis: frame, battery, mount, motor, gear: ratio, wheels: tyres, heatsink };
+  const stepped = Math.round(ratio / gear.step) * gear.step;
+  return { v, chassis: frame, battery, mount, motor, gear: stepped, wheels: tyres, heatsink };
 }

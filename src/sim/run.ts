@@ -12,6 +12,9 @@ export const DT = 1 / 240;
 export const START_X = -3;
 /** With the pedal down and no new ground gained for this long, the car is not getting any further. */
 const STUCK_SECONDS = 3;
+/** Slower than this, in m/s, counts as not moving. */
+const CRAWL = 0.7;
+const SPINNING = 1;
 const FLIPPED_SECONDS = 1;
 /** Keep watching this long after a part gives, so the player sees the car roll back. */
 const AFTERMATH_SECONDS = 2.5;
@@ -31,8 +34,8 @@ export interface Report {
   slope: number;
   seconds: number;
   peakTemp: number;
-  /** The car was hardly moving when it gave. */
-  standing: boolean;
+  /** What the driven wheels were doing when it gave. */
+  wheels: 'stopped' | 'spinning' | 'gripping';
   forces: Forces;
   /** The whole car, in kilograms. */
   mass: number;
@@ -164,15 +167,19 @@ export class Run {
 
     if (this.trace.length <= this.seconds / TRACE_SECONDS) this.trace.push({ road: here.road, temp: this.temp });
 
-    // A few centimetres of creep is not progress.
-    if (here.road > this.best + 0.05) {
+    // Whatever it still rolls after something gave doesn't count.
+    const gained = !this.ending && here.road > this.best + 0.05;
+    if (gained) {
       this.best = here.road;
       this.bestSlope = here.slope;
+    }
+    if (gained || !pedal) {
       this.stuckFor = 0;
       this.slippingFor = 0;
-    } else if (pedal) {
+    } else if (this.speed < CRAWL) {
+      // Not while it climbs: a second run-up covers old ground first.
       this.stuckFor += DT;
-      if (this.slip > 1) this.slippingFor += DT;
+      if (this.slip > SPINNING) this.slippingFor += DT;
     }
     this.flippedFor = Math.cos(this.body.rotation()) < 0.2 ? this.flippedFor + DT : 0;
 
@@ -185,11 +192,17 @@ export class Run {
     if (this.car.totalMass > bridge.maxMass && x > bridge.from + 0.5) {
       this.world.removeCollider(this.planks, true);
       this.bridgeDown = true;
+      // The planks catch the wheels, or a fast car would fly over the gap.
+      for (const part of [this.body, this.rear, this.front]) {
+        const { x: vx, y: vy } = part.linvel();
+        part.setLinvel({ x: vx * 0.3, y: vy }, true);
+      }
       this.endSoon('bridge', here);
     } else if (x >= SUMMIT_X) this.report = this.write('summit', here.road, here.slope);
     else if (this.temp > this.car.motor.maxTemp) {
       this.burnt = true;
-      this.endSoon('burnt', here);
+      // Spinning wheels mean the tyres gave first, at the furthest point.
+      this.endSoon('burnt', this.wheelState() === 'spinning' ? { road: this.best, slope: this.bestSlope } : here);
     } else if (this.charge === 0) this.endSoon('empty', here);
     else if (this.flippedFor > FLIPPED_SECONDS) this.report = this.write('flipped', here.road, here.slope);
     else if (this.stuckFor > STUCK_SECONDS) {
@@ -197,6 +210,11 @@ export class Run {
       const outcome = this.slippingFor > STUCK_SECONDS / 2 ? 'slipped' : 'stalled';
       this.report = this.write(outcome, this.best, this.bestSlope);
     }
+  }
+
+  private wheelState(): Report['wheels'] {
+    if (this.slip > SPINNING) return 'spinning';
+    return Math.abs(this.slip + this.speed) < CRAWL ? 'stopped' : 'gripping';
   }
 
   private endSoon(outcome: Outcome, here: { road: number; slope: number }): void {
@@ -210,7 +228,7 @@ export class Run {
       slope,
       seconds: this.seconds,
       peakTemp: this.peakTemp,
-      standing: this.speed < 0.7,
+      wheels: this.wheelState(),
       forces: climbForces(this.car, slope),
       mass: this.car.totalMass,
       trace: [...this.trace],
