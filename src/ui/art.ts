@@ -42,14 +42,12 @@ function fins(count: number, h: number): string {
   return `<path class="a steel" d="${d}M${x - 5} 49h${w + 10}v6h-${w + 10}z"/>`;
 }
 
-const hook = `<path class="a line thin" d="M48 14v18a7 7 0 1 0 14 0"/>`;
-
 export const art = {
   chassis: { light: frame(30), long: frame(42) },
   battery: { small: battery(30, 20), medium: battery(42, 27), large: battery(58, 36) },
   motor: { small: motor(34, 22), medium: motor(46, 30), large: motor(60, 40) },
   wheels: { road: wheel(19, 0, 0), trail: wheel(21, 16, 2.5), mud: wheel(24, 14, 5) },
-  heatsink: { none: hook, fins: fins(6, 14), tower: fins(8, 34) },
+  heatsink: { fins: fins(6, 14), tower: fins(8, 34) },
 };
 
 export function draw(part: keyof typeof art, markup: string): SVGSVGElement {

@@ -5,7 +5,6 @@ import './ui/style.css';
 import { language, text } from './i18n';
 import { firstCar, parseBlueprint } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
-import { motors } from './sim/parts';
 import { DT, loadPhysics, Run } from './sim/run';
 import { Board } from './ui/board';
 import { Dash } from './ui/dash';
@@ -27,9 +26,9 @@ function fromAddress(): Blueprint | null {
   }
 }
 
-function openStage(): Stage | null {
+function openStage(canvas: HTMLCanvasElement): Stage | null {
   try {
-    return new Stage(document.querySelector<HTMLCanvasElement>('#stage')!);
+    return new Stage(canvas);
   } catch (error) {
     console.error(error);
     return null;
@@ -41,7 +40,8 @@ async function open(): Promise<void> {
   // The road signs are drawn once, so their font has to be here first.
   const signs = document.fonts.load('92px "Do Hyeon"', '0123456789mkg').catch((error: unknown) => console.error(error));
   await Promise.all([loadPhysics(), signs]);
-  const stage = openStage();
+  const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
+  const stage = openStage(canvas);
   if (!stage) {
     ui.append(el('p', { className: 'notice' }, text.noWebgl));
     return;
@@ -56,7 +56,8 @@ async function open(): Promise<void> {
   let lastFocus: Element | null = null;
 
   const dash = new Dash();
-  const board = new Board(blueprint, (b) => {
+  stage.showCar(blueprint);
+  const board = new Board(blueprint, stage, canvas, (b) => {
     blueprint = b;
     history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(b))}`);
     stage.showCar(b);
@@ -65,7 +66,6 @@ async function open(): Promise<void> {
   const slip = el('div', { className: 'slip' });
   if (location.hash.length > 1 && !fromAddress()) slip.append(el('p', { className: 'tag' }, text.badBlueprint));
   ui.append(slip, board.root);
-  stage.showCar(blueprint);
 
   const cover = new ResizeObserver(() => stage.setCovered(board.root.inert ? 0 : board.root.offsetHeight));
   cover.observe(board.root);
@@ -73,6 +73,7 @@ async function open(): Promise<void> {
 
   function goOut(): void {
     if (run) return;
+    board.cancel();
     run = new Run(blueprint);
     pedal = false;
     owed = 0;
@@ -81,7 +82,7 @@ async function open(): Promise<void> {
     // Hidden rather than removed, which would scroll the board back to its start.
     board.root.inert = true;
     ui.append(dash.root);
-    dash.show(run);
+    dash.prepare(run);
     stage!.setCovered(0);
   }
 
@@ -104,7 +105,7 @@ async function open(): Promise<void> {
   function finish(done: Run): void {
     furthest = Math.max(furthest, done.best);
     stage!.outside.plantFlag(furthest);
-    slip.replaceChildren(repairTag(done.report!, motors[blueprint.motor].maxTemp));
+    slip.replaceChildren(repairTag(done.report!, done.car.motors.map((m) => m.maxTemp)));
     dash.root.remove();
     back.disabled = true;
     setTimeout(() => (back.disabled = false), BACK_AFTER_MS);
@@ -129,7 +130,7 @@ async function open(): Promise<void> {
       pedal = true;
     } else if (e.code === 'Enter' && e.repeat) {
       e.preventDefault();
-    } else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+    } else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
       // Or the same press goes on to click whatever gets focus here.
       e.preventDefault();
       if (!run) goOut();

@@ -12,16 +12,16 @@ If not, nothing further down this page matters, and we change the garage before 
 
 ## One loop
 
-1. A half-built electric buggy stands in the garage. You choose its parts.
+1. A half-built electric buggy stands in the garage. You put parts on it by hand: anywhere they can stand, stacked, as many as you like.
 2. The shutter goes up. The hill is right outside, and it gets steeper.
 3. The car makes it, or something gives: the motor burns out, the battery runs dry, the wheels spin, it tips over backwards. A car that is too heavy never gets past the wooden bridge.
 4. You see what gave and where, and go back to change one thing.
 
-The first car fails, no single change is enough, and there is more than one way to fix it. Fixing one thing should uncover the next. The biggest of everything must not be an answer: that is what the bridge is for.
+The first car fails, no single change is enough, and there is more than one way to fix it. Fixing one thing should uncover the next. The most of everything must not be an answer: that is what the bridge is for.
 
 ## Parts
 
-Six: chassis, battery, motor, gear, wheels, heatsink.
+Six kinds: chassis, wheels and gear, which every car has one of, and batteries, motors and heatsinks, which go on by hand. Where one goes matters: weight at the back presses the back tyres down and weight up high tips the car, a motor turns the axle it is nearer to, and a heatsink cools only what it touches. Joining them with wires by hand comes later.
 
 **Every part is a few numbers on the outside, and an inside that can be opened later.** The car only ever sees the outside. A motor is its torque per amp, resistance, weight and the temperature it can stand. When the motor can be opened, a winding dial will produce those same numbers, and the car won't need to change.
 
@@ -62,4 +62,4 @@ Something large stands under a sheet in the corner of the garage. It is the last
 
 ## Not yet
 
-VR, multiplayer, an economy, world models, accounts, steering, a part editor. The browser is for finding out quickly whether fixing is fun; Unity comes when hands matter.
+VR, multiplayer, an economy, world models, accounts, steering, an editor for making new parts. The browser is for finding out quickly whether fixing is fun; Unity comes when hands matter.

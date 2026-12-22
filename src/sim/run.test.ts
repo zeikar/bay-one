@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Blueprint } from './blueprint';
+import type { Blueprint, Placed } from './blueprint';
 import { firstCar } from './blueprint';
 import { bridge } from './hill';
-import { batteries, chassis, gear, heatsinks, motors, mounts, wheels } from './parts';
+import { anyPlace, settle } from './layout';
+import { chassis, gear, loose, wheels } from './parts';
 import type { Outcome, Report } from './run';
 import { DT, loadPhysics, Run } from './run';
 
@@ -18,6 +19,11 @@ function floorIt(change: Partial<Blueprint> = {}): Report {
   return report;
 }
 
+type Size = 'small' | 'medium' | 'large';
+const battery = (size: Size, x = 0): Placed => ({ part: 'battery', size, x, y: 0.045 });
+const motor = (size: Size, x = -0.4): Placed => ({ part: 'motor', size, x, y: 0.045 });
+const everything = Object.entries(loose).flatMap(([part, sizes]) => Object.keys(sizes).map((size) => ({ part, size }) as Placed));
+
 describe('the hill', () => {
   it('beats the first car, well up the road', () => {
     const report = floorIt();
@@ -25,18 +31,24 @@ describe('the hill', () => {
     expect(report.road).toBeGreaterThan(30);
   });
 
-  const catalogues = { chassis, battery: batteries, mount: mounts, motor: motors, wheels, heatsink: heatsinks };
-  const swaps: Partial<Blueprint>[] = Object.entries(catalogues).flatMap(([part, options]) => Object.keys(options).map((id) => ({ [part]: id })));
-  for (let ratio = gear.min; ratio <= gear.max; ratio += gear.step) swaps.push({ gear: ratio });
+  const changes: Partial<Blueprint>[] = [...Object.keys(chassis).map((id) => ({ chassis: id }) as Partial<Blueprint>), ...Object.keys(wheels).map((id) => ({ wheels: id }) as Partial<Blueprint>)];
+  for (let ratio = gear.min; ratio <= gear.max; ratio += gear.step) changes.push({ gear: ratio });
+  for (const kind of everything) {
+    changes.push({ parts: [...firstCar.parts, anyPlace('light', firstCar.parts, kind)!] });
+    // The same part in the place of the one that came with the car.
+    const swapped = firstCar.parts.map((p) => (p.part === kind.part ? ({ ...p, size: kind.size, x: p.part === 'battery' ? 0.1 : p.x } as Placed) : p));
+    changes.push({ parts: settle('light', swapped) });
+  }
 
   // So the player has to work out two things.
-  it.each(swaps)('beats the first car with only %o swapped', (swap) => {
-    expect(floorIt(swap).outcome).not.toBe('summit');
+  it.each(changes)('beats the first car with only %j changed', (change) => {
+    expect(floorIt(change).outcome).not.toBe('summit');
   });
 
   it.each<[string, Partial<Blueprint>]>([
-    ['a bigger battery and a strong gear', { battery: 'medium', gear: 12 }],
-    ['a bigger battery and a bigger motor', { battery: 'medium', motor: 'large' }],
+    ['a bigger battery and a strong gear', { gear: 12, parts: [battery('medium', 0.1), motor('small')] }],
+    ['two small batteries in series and a strong gear', { gear: 12, wiring: 'series', parts: [battery('small'), battery('small', 0.3), motor('small')] }],
+    ['a small motor on each axle', { gear: 8, parts: [battery('small', -0.1), battery('small', 0.17), motor('small'), motor('small', 0.45)] }],
   ])('can be climbed with %s', (_, change) => {
     expect(floorIt(change).outcome).toBe('summit');
   });
@@ -44,28 +56,28 @@ describe('the hill', () => {
 
 it.each<[Outcome, Partial<Blueprint>]>([
   ['slipped', { gear: 16 }],
-  ['empty', { motor: 'large' }],
+  ['empty', { parts: [battery('small'), motor('large')] }],
+  ['flipped', { gear: 14, parts: [battery('large', -0.55), motor('medium', -0.1)] }],
 ])('can end with the car %s', (outcome, change) => {
   expect(floorIt(change).outcome).toBe(outcome);
 });
 
-it('drops a car that is too heavy into the ditch, so the biggest of everything is not an answer', () => {
-  const report = floorIt({ chassis: 'long', battery: 'large', motor: 'large', wheels: 'mud', heatsink: 'tower', gear: 10 });
-  expect(report.outcome).toBe('bridge');
-  expect(report.mass).toBeGreaterThan(bridge.maxMass);
+it.each<[Report['missing'], Placed[]]>([
+  ['motor', [battery('small')]],
+  ['battery', [motor('small')]],
+  ['motor', []],
+])('says so when there is no %s', (missing, parts) => {
+  expect(floorIt({ parts })).toMatchObject({ outcome: 'dead', missing });
 });
 
-it('tips over backwards with the weight at the back and too strong a gear', () => {
-  expect(floorIt({ battery: 'large', mount: 'rear', motor: 'medium', gear: 14 }).outcome).toBe('flipped');
-});
-
-it('keeps every overweight car on the near side of the ditch', () => {
-  const big = { battery: 'large', motor: 'large' } as const;
-  const heavy: Partial<Blueprint>[] = [4, 8, 12, 16].map((gear) => ({ ...big, chassis: 'long', wheels: 'mud', gear }));
+it('drops every overweight car into the ditch and keeps it there, so the most of everything is not an answer', () => {
+  const big = [battery('large', 0.45), motor('large', -0.4)];
+  const heavy: Partial<Blueprint>[] = [4, 8, 12, 16].map((ratio) => ({ chassis: 'long', wheels: 'mud', gear: ratio, parts: big }));
   // Fast enough to have cleared the ditch once.
-  heavy.push({ ...big, gear: 11.5 });
+  heavy.push({ gear: 11.5, parts: big });
   for (const change of heavy) {
     const run = new Run({ ...firstCar, ...change });
+    expect(run.car.totalMass).toBeGreaterThan(bridge.maxMass);
     for (let t = 0; t < 30 && !run.report; t += DT) run.step(true);
     expect(run.report?.outcome).toBe('bridge');
     expect(run.bodyPose.x).toBeLessThan(bridge.to);
@@ -76,16 +88,26 @@ it('keeps every overweight car on the near side of the ditch', () => {
 
 it('says what the wheels were doing when the motor burnt', () => {
   expect(floorIt()).toMatchObject({ outcome: 'burnt', wheels: 'gripping' });
-  expect(floorIt({ heatsink: 'tower' })).toMatchObject({ outcome: 'burnt', wheels: 'stopped' });
+  expect(floorIt({ parts: [...firstCar.parts, { part: 'heatsink', size: 'tower', x: -0.4, y: 0.265 }] })).toMatchObject({ outcome: 'burnt', wheels: 'stopped' });
   // Its wheels slip a little because it is pulling hard, not because the tyres have lost.
-  expect(floorIt({ battery: 'medium', gear: 6.5 })).toMatchObject({ outcome: 'burnt', wheels: 'gripping' });
+  expect(floorIt({ gear: 6.5, parts: [battery('medium', 0.1), motor('small')] })).toMatchObject({ outcome: 'burnt', wheels: 'gripping' });
   const spinning = floorIt({ gear: 9 });
   expect(spinning).toMatchObject({ outcome: 'burnt', wheels: 'spinning' });
   expect(spinning.forces.grip).toBeLessThan(spinning.forces.needed);
 });
 
+it('keeps going on the motors that are left when one burns out', () => {
+  const run = new Run({ ...firstCar, gear: 6, parts: [battery('medium'), motor('small'), motor('small', 0.4)] });
+  for (let t = 0; t < 60 && !run.burnt.includes(true); t += DT) run.step(true);
+  const { best } = run;
+  expect(run.burnt.filter(Boolean)).toHaveLength(1);
+  for (let t = 0; t < 60 && !run.report; t += DT) run.step(true);
+  expect(run.best).toBeGreaterThan(best + 3);
+  run.free();
+});
+
 it('lets a car that rolled back take another run at the hill', () => {
-  const run = new Run({ ...firstCar, battery: 'medium', gear: 12 });
+  const run = new Run({ ...firstCar, gear: 12, parts: [battery('medium', 0.1), motor('small')] });
   for (let t = 0; t < 20 && run.best < 35; t += DT) run.step(true);
   for (let t = 0; t < 30 && run.bodyPose.x > 9; t += DT) run.step(false);
   const before = run.best;
@@ -96,7 +118,7 @@ it('lets a car that rolled back take another run at the hill', () => {
 
 it('does not count what a burnt car rolls on', () => {
   const run = new Run({ ...firstCar, gear: 8 });
-  for (let t = 0; t < 60 && !run.burnt; t += DT) run.step(true);
+  for (let t = 0; t < 60 && !run.burnt[0]; t += DT) run.step(true);
   const { best } = run;
   for (let t = 0; t < 10 && !run.report; t += DT) run.step(true);
   expect(run.best).toBe(best);

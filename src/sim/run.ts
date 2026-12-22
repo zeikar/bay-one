@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import type { Blueprint } from './blueprint';
-import { AIR_TEMP, buildCar, climbForces, drive, GRAVITY, heat } from './car';
-import type { Car, Forces } from './car';
+import { AIR_TEMP, buildCar, climbForces, drive, GRAVITY, heat, torqueOf } from './car';
+import type { Axle, Car, Forces } from './car';
 import { BACK_X, bridge, hill, hillAt, SUMMIT_X } from './hill';
 
 /** Loads the physics engine. Await once before the first Run. */
@@ -15,16 +15,19 @@ const STUCK_SECONDS = 3;
 /** Slower than this, in m/s, counts as not moving. */
 const CRAWL = 0.7;
 const SPINNING = 1;
+/** With no motor or no battery, long enough to notice that the pedal does nothing. */
+const DEAD_SECONDS = 0.8;
 const FLIPPED_SECONDS = 1;
 /** Keep watching this long after a part gives, so the player sees the car roll back. */
 const AFTERMATH_SECONDS = 2.5;
 const TRACE_SECONDS = 0.1;
 
-export type Outcome = 'summit' | 'burnt' | 'flipped' | 'slipped' | 'stalled' | 'empty' | 'bridge';
+export type Outcome = 'summit' | 'burnt' | 'flipped' | 'slipped' | 'stalled' | 'empty' | 'bridge' | 'dead';
 
 export interface Sample {
   road: number;
-  temp: number;
+  /** Of each motor. */
+  temps: number[];
 }
 
 export interface Report {
@@ -33,7 +36,13 @@ export interface Report {
   road: number;
   slope: number;
   seconds: number;
+  /** Of the hottest motor. */
   peakTemp: number;
+  /** How many motors burnt out, of how many, and which was the last. */
+  burnt: number;
+  motors: number;
+  lastBurnt: number;
+  missing: 'motor' | 'battery' | null;
   /** What the driven wheels were doing when it gave. Spinning means the tyres had lost the hill. */
   wheels: 'stopped' | 'spinning' | 'gripping';
   forces: Forces;
@@ -51,13 +60,13 @@ export interface Pose {
 /** One drive up the hill. Same blueprint and same pedal, same result: no clock and no randomness in here. */
 export class Run {
   readonly car: Car;
-  temp = AIR_TEMP;
+  /** One per motor, in the order they are on the blueprint. */
+  readonly temps: number[];
+  readonly burnt: boolean[];
   /** 1 is full. */
   charge = 1;
-  amps = 0;
   seconds = 0;
   best = 0;
-  burnt = false;
   bridgeDown = false;
   /** How much faster the driven tyres turn than the ground passes, in m/s. */
   slip = 0;
@@ -74,12 +83,18 @@ export class Run {
   private peakTemp = AIR_TEMP;
   private stuckFor = 0;
   private slippingFor = 0;
+  private deadFor = 0;
+  private lastBurnt = -1;
+  private readonly missing: Report['missing'];
   private flippedFor = 0;
   private ending: { report: Report; in: number } | null = null;
   private readonly trace: Sample[] = [];
 
   constructor(blueprint: Blueprint) {
     const car = (this.car = buildCar(blueprint));
+    this.temps = car.motors.map(() => AIR_TEMP);
+    this.burnt = car.motors.map(() => false);
+    this.missing = car.motors.length === 0 ? 'motor' : car.supply ? null : 'battery';
     const world = (this.world = new RAPIER.World({ x: 0, y: -GRAVITY }));
     world.timestep = DT;
 
@@ -107,8 +122,11 @@ export class Run {
     const cage = RAPIER.ColliderDesc.convexHull(new Float32Array([-end, 0.02, end, 0.02, end, 0.3, 0.2, 0.95, -0.4, 0.95, -end, 0.45]));
     if (!cage) throw new Error('The roll cage has no volume');
     world.createCollider(cage.setDensity(0).setFriction(0.4), this.body);
-    this.rear = this.addAxle(-car.wheelbase / 2, axleY, car.rotorInertiaAtWheel);
-    this.front = this.addAxle(car.wheelbase / 2, axleY, 0);
+    for (const { x, y, w, h } of car.boxes) {
+      world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2).setTranslation(x, y + h / 2).setDensity(0).setFriction(0.4), this.body);
+    }
+    this.rear = this.addAxle(-car.wheelbase / 2, axleY, car.rotorInertia.rear);
+    this.front = this.addAxle(car.wheelbase / 2, axleY, car.rotorInertia.front);
   }
 
   /** Both wheels of an axle are one body: seen from the side they turn together. */
@@ -138,20 +156,25 @@ export class Run {
     if (this.report) return;
     const { car } = this;
 
-    // Uphill is +x, so a wheel rolling uphill turns clockwise: negative. The motor sits in the car,
-    // so what it feels is the wheel's spin relative to the body.
-    const wheelSpeed = this.body.angvel() - this.rear.angvel();
+    // Uphill is +x, so a wheel rolling uphill turns clockwise: negative. The motors sit in the car, so
+    // what they feel is the wheel's spin relative to the body.
+    const spin = this.body.angvel();
+    const speeds = { rear: spin - this.rear.angvel(), front: spin - this.front.angvel() };
     // Once something has given, the run is over and the car only rolls.
     const powered = pedal && !this.ending;
-    const { amps, torque } = powered ? drive(car, wheelSpeed) : { amps: 0, torque: 0 };
-    this.amps = amps;
-    // The motor pushes the body back as hard as it turns the wheel: this is what lifts the nose.
-    this.rear.applyTorqueImpulse(-torque * DT, true);
-    this.body.applyTorqueImpulse(torque * DT, true);
-
-    this.charge = Math.max(0, this.charge - (amps * car.battery.volts * DT) / car.battery.joules);
-    this.temp = heat(car, this.temp, amps, DT);
-    this.peakTemp = Math.max(this.peakTemp, this.temp);
+    const amps = powered ? drive(car, speeds, this.burnt) : car.motors.map(() => 0);
+    car.motors.forEach((motor, i) => {
+      const push = torqueOf(car, motor, amps[i]!) * DT;
+      // The motor pushes the body back as hard as it turns the wheel: this is what lifts the nose.
+      this[motor.axle].applyTorqueImpulse(-push, true);
+      this.body.applyTorqueImpulse(push, true);
+      this.temps[i] = heat(motor, this.temps[i]!, amps[i]!, DT);
+      this.peakTemp = Math.max(this.peakTemp, this.temps[i]!);
+    });
+    if (car.supply) {
+      const total = amps.reduce((sum, a) => sum + a, 0);
+      this.charge = Math.max(0, this.charge - (total * car.supply.volts * DT) / car.supply.joules);
+    }
 
     this.world.step();
     this.seconds += DT;
@@ -163,9 +186,9 @@ export class Run {
     const here = hillAt(x);
     const v = this.body.linvel();
     this.speed = v.x * Math.cos(here.slope) + v.y * Math.sin(here.slope);
-    this.slip = -this.rear.angvel() * this.car.wheelRadius - this.speed;
+    this.slip = Math.max(0, ...this.drivenAxles().map((axle) => this.surfaceSpeed(axle) - this.speed));
 
-    if (this.trace.length <= this.seconds / TRACE_SECONDS) this.trace.push({ road: here.road, temp: this.temp });
+    if (this.trace.length <= this.seconds / TRACE_SECONDS) this.trace.push({ road: here.road, temps: [...this.temps] });
 
     // Whatever it still rolls after something gave doesn't count.
     const gained = !this.ending && here.road > this.best + 0.05;
@@ -181,6 +204,7 @@ export class Run {
       this.stuckFor += DT;
       if (this.slip > SPINNING) this.slippingFor += DT;
     }
+    this.deadFor = this.missing && pedal ? this.deadFor + DT : 0;
     this.flippedFor = Math.cos(this.body.rotation()) < 0.2 ? this.flippedFor + DT : 0;
 
     if (this.ending) {
@@ -199,11 +223,11 @@ export class Run {
       }
       this.endSoon('bridge', here);
     } else if (x >= SUMMIT_X) this.report = this.write('summit', here.road, here.slope);
-    else if (this.temp > this.car.motor.maxTemp) {
-      this.burnt = true;
+    else if (this.burnOut()) {
       // Once the tyres have let go, the slope that beat them is the one at the furthest point.
       this.endSoon('burnt', { road: here.road, slope: this.lostGrip() ? this.bestSlope : here.slope });
     } else if (this.charge === 0) this.endSoon('empty', here);
+    else if (this.deadFor > DEAD_SECONDS) this.report = this.write('dead', here.road, here.slope);
     else if (this.flippedFor > FLIPPED_SECONDS) this.report = this.write('flipped', here.road, here.slope);
     else if (this.stuckFor > STUCK_SECONDS) {
       // By now it may have slid back to where the hill is gentler: what beat it is the furthest point.
@@ -212,16 +236,42 @@ export class Run {
     }
   }
 
+  /** Burns out whatever has passed its limit. True when that leaves no motor running. */
+  private burnOut(): boolean {
+    this.car.motors.forEach((motor, i) => {
+      if (this.burnt[i] || this.temps[i]! <= motor.maxTemp) return;
+      this.burnt[i] = true;
+      this.lastBurnt = i;
+    });
+    return this.burnt.length > 0 && this.burnt.every(Boolean);
+  }
+
+  /** The axles a motor still turns, or did until the last one burnt. */
+  private drivenAxles(): Axle[] {
+    const running = this.car.motors.filter((_, i) => !this.burnt[i] || i === this.lastBurnt);
+    return [...new Set(running.map((m) => m.axle))];
+  }
+
+  /** How fast an axle's tyres pass over the ground if they don't slip. */
+  private surfaceSpeed(axle: Axle): number {
+    return -this[axle].angvel() * this.car.wheelRadius;
+  }
+
+  /** Forces as they were before the last motor burnt, or there would be none to compare. */
+  private forces(slope: number): Forces {
+    return climbForces(this.car, slope, this.burnt.map((b, i) => b && i !== this.lastBurnt));
+  }
+
   /** Spinning alone isn't it: a strong car spins its wheels while it pulls away. */
   private lostGrip(): boolean {
     if (this.slip <= SPINNING || this.speed >= CRAWL) return false;
-    const { grip, needed } = climbForces(this.car, this.bestSlope);
+    const { grip, needed } = this.forces(this.bestSlope);
     return grip < needed;
   }
 
   private wheelState(): Report['wheels'] {
     if (this.lostGrip()) return 'spinning';
-    return Math.abs(this.slip + this.speed) < CRAWL ? 'stopped' : 'gripping';
+    return this.drivenAxles().every((axle) => Math.abs(this.surfaceSpeed(axle)) < CRAWL) ? 'stopped' : 'gripping';
   }
 
   private endSoon(outcome: Outcome, here: { road: number; slope: number }): void {
@@ -235,8 +285,12 @@ export class Run {
       slope,
       seconds: this.seconds,
       peakTemp: this.peakTemp,
+      burnt: this.burnt.filter(Boolean).length,
+      motors: this.burnt.length,
+      lastBurnt: this.lastBurnt,
+      missing: this.missing,
       wheels: this.wheelState(),
-      forces: climbForces(this.car, slope),
+      forces: this.forces(slope),
       mass: this.car.totalMass,
       trace: [...this.trace],
     };

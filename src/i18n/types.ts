@@ -1,22 +1,32 @@
-import type { Blueprint } from '../sim/blueprint';
+import type { Blueprint, Placed } from '../sim/blueprint';
 import type { Forces } from '../sim/car';
 import type { Report } from '../sim/run';
 
-type Names<K extends keyof Blueprint> = Record<Blueprint[K] & string, string>;
+type Loose = Placed['part'];
+type Names<K> = Record<K & string, string>;
 
 /** Every word a player reads. A language missing one of them doesn't typecheck. */
 export interface Strings {
-  parts: Record<'chassis' | 'battery' | 'motor' | 'gear' | 'wheels' | 'heatsink', string>;
+  parts: Names<Loose | 'chassis' | 'wheels' | 'gear' | 'wiring'>;
   options: {
-    chassis: Names<'chassis'>;
-    battery: Names<'battery'>;
-    motor: Names<'motor'>;
-    wheels: Names<'wheels'>;
-    heatsink: Names<'heatsink'>;
-  };
-  /** The numbers behind the chosen part. */
-  spec: Record<'chassis' | 'battery' | 'motor' | 'gear' | 'wheels' | 'heatsink', (b: Blueprint) => string>;
-  mount: Names<'mount'> & { label: string };
+    chassis: Names<Blueprint['chassis']>;
+    wheels: Names<Blueprint['wheels']>;
+    wiring: Names<Blueprint['wiring']>;
+  } & { [P in Loose]: Names<Extract<Placed, { part: P }>['size']> };
+  /** A loose part by its full name. */
+  partName: (p: Pick<Placed, 'part' | 'size'>) => string;
+  /** The numbers behind a part, and what it does where it stands. */
+  partSpec: (p: Pick<Placed, 'part' | 'size'>) => string;
+  partHere: (p: Placed, all: Placed[]) => string;
+  chassisSpec: (b: Blueprint) => string;
+  wheelsSpec: (b: Blueprint) => string;
+  gearSpec: (b: Blueprint) => string;
+  howTo: string;
+  noPlace: string;
+  full: string;
+  letGo: string;
+  remove: string;
+  undo: string;
   gearEnds: { fast: string; strong: string };
   weight: (kg: number) => string;
   start: string;
@@ -24,12 +34,14 @@ export interface Strings {
   pedalHint: string;
   tow: string;
   back: string;
-  temp: string;
+  temp: (motor: number, motors: number) => string;
   charge: string;
   degrees: (t: number) => string;
   limit: (t: number) => string;
   fromGarage: string;
   forces: Record<keyof Forces, string>;
+  /** Added when some motors gave before the end. */
+  alsoBurnt: (n: number) => string;
   verdict: (r: Report) => { title: string; why: string };
   noWebgl: string;
   badBlueprint: string;
