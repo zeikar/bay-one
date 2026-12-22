@@ -6,7 +6,23 @@
     <meta name="theme-color" content="#1f4a38" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f4a38'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23f6bd16'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%231f4a38'/%3E%3C/svg%3E" />
     <meta name="description" content="Build an electric buggy out of parts that really affect each other, break it on a hill, and work out why." />
+    <link rel="canonical" href="https://zeikar.dev/bay-one/" />
     <title>Bay One</title>
+    <!-- Page views on the published site only, in zeikar.dev's own GA4 property. A browser that once opened zeikar.dev/?internal is tagged so the property's internal-traffic filter drops it. -->
+    <script>
+      if (location.hostname === "zeikar.dev") {
+        var gaScript = document.createElement("script");
+        gaScript.async = true;
+        gaScript.src = "https://www.googletagmanager.com/gtag/js?id=G-TL9N5ZKRN2";
+        document.head.appendChild(gaScript);
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { dataLayer.push(arguments); };
+        gtag("js", new Date());
+        var gaInternal = false;
+        try { gaInternal = localStorage.getItem("ga_internal") === "1"; } catch (e) {}
+        gtag("config", "G-TL9N5ZKRN2", gaInternal ? { traffic_type: "internal" } : {});
+      }
+    </script>
   </head>
   <body>
     <canvas id="stage" aria-hidden="true"></canvas>

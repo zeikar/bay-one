@@ -4,6 +4,8 @@ A garage where you build machines out of parts that really affect each other, br
 
 Choose the parts of a small electric buggy, raise the shutter and hold the pedal. The hill gets steeper until the car makes it or something gives, and a repair tag tells you what gave and where. In English and Korean.
 
+**Play it at [zeikar.dev/bay-one](https://zeikar.dev/bay-one/).** It is an early prototype, out to answer one question: when the car slides back down the hill, do you want one more try?
+
 [`VISION.md`](VISION.md) says what this is for and where it is going.
 
 ## Run it

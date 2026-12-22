@@ -13,7 +13,7 @@ npm run build      # typecheck, then vite build
 
 ## How we work
 
-**Play first.** Every change ends with something the user can play in a few minutes, and their reaction decides what comes next. The repo is private and has no deployed site yet.
+**Play first.** Every change ends with something the user can play in a few minutes, and their reaction decides what comes next. Pushing `main` deploys to https://zeikar.dev/bay-one/ (`.github/workflows/deploy.yml`).
 
 **Build the garage, not an engine.** No plugin systems, ECS or editors. Flag anything on `VISION.md`'s "Not yet" list before building it.
 

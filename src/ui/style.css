@@ -72,10 +72,29 @@ button {
 
 /* The board */
 
-.languages {
-  position: fixed;
-  top: max(1.25rem, env(safe-area-inset-top));
-  right: 1.25rem;
+.board footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.8125rem;
+  padding: 0 1.4rem max(0px, env(safe-area-inset-bottom));
+}
+
+.board footer a {
+  color: inherit;
+}
+
+.board footer button {
+  background: none;
+  border: 0;
+  padding: 0.45rem 0;
+  text-decoration: underline;
+}
+
+.board footer :focus-visible {
+  outline-color: var(--yellow);
 }
 
 .board {
@@ -113,7 +132,7 @@ button {
   grid-template-columns: 1.1fr 1.35fr 1.35fr 1.1fr 1.35fr 1.35fr;
   background: var(--green);
   border-top: 5px solid var(--ink);
-  padding: 0.7rem 0.6rem max(0.8rem, env(safe-area-inset-bottom));
+  padding: 0.7rem 0.6rem 0.8rem;
   overflow: auto hidden;
 }
 

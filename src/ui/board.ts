@@ -30,11 +30,13 @@ export class Board {
       this.partGroup('heatsink'),
     );
     const languages = others.map(({ id, name }) => {
-      const button = el('button', { className: 'plain', type: 'button', lang: id }, name);
+      const button = el('button', { type: 'button', lang: id }, name);
       button.addEventListener('click', () => switchTo(id));
       return button;
     });
-    this.root.append(el('div', { className: 'languages' }, ...languages), el('div', { className: 'above' }, this.weight, this.start), groups);
+    const credit = el('p', {}, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab'));
+    credit.lang = 'en';
+    this.root.append(el('div', { className: 'above' }, this.weight, this.start), groups, el('footer', {}, credit, ...languages));
     this.refresh();
   }
 
