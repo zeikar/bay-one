@@ -41,8 +41,7 @@ button {
   outline-offset: 2px;
 }
 
-.go,
-.pedal {
+.go {
   font-family: 'Do Hyeon', sans-serif;
   background: var(--yellow);
   border: 0;
@@ -56,8 +55,7 @@ button {
   padding: 0.5rem 1.5rem 0.45rem;
 }
 
-.go:active,
-.pedal.down {
+.go:active {
   transform: translateY(4px);
   box-shadow: 0 1px 0 #b98706;
 }
@@ -70,7 +68,197 @@ button {
   padding: 2rem;
 }
 
-/* The board */
+/* The bench */
+
+.bench[inert] {
+  visibility: hidden;
+}
+
+.board {
+  position: fixed;
+  inset: auto 0 0;
+}
+
+.above {
+  position: absolute;
+  inset: auto 1.25rem calc(100% + 1rem);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  /* The machine behind it can still be reached. */
+  pointer-events: none;
+}
+
+.above button {
+  pointer-events: auto;
+}
+
+.above .go {
+  flex: none;
+}
+
+.go:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hint {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.note,
+.samples,
+.gauges,
+.news p {
+  background: rgb(243 234 210 / 0.94);
+  border-radius: 5px;
+}
+
+.note {
+  max-width: 30rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.plain {
+  background: rgb(243 234 210 / 0.94);
+  border: 0;
+  border-radius: 6px;
+  padding: 0.45rem 0.8rem;
+}
+
+.plain:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.6rem;
+}
+
+.details:empty {
+  display: none;
+}
+
+.choice {
+  display: flex;
+  background: var(--green-dark);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.choice .plain {
+  background: none;
+  color: var(--paper);
+  border-radius: 5px;
+}
+
+.choice .plain[aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.samples {
+  position: fixed;
+  top: max(1.25rem, env(safe-area-inset-top));
+  left: 1.25rem;
+  padding: 0.7rem 1rem 0.6rem;
+  display: grid;
+  justify-items: start;
+}
+
+.samples h2 {
+  font-family: 'Do Hyeon', sans-serif;
+  font-weight: 400;
+  font-size: 1.3rem;
+}
+
+.samples button {
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.edits {
+  position: fixed;
+  top: max(1.25rem, env(safe-area-inset-top));
+  right: 1.25rem;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.shelf {
+  display: flex;
+  justify-content: center;
+  gap: 0.3rem;
+  background: var(--green);
+  border-top: 5px solid var(--ink);
+  padding: 0.45rem 0.6rem 0.55rem;
+  overflow: auto hidden;
+}
+
+.item {
+  flex: 0 1 8.5rem;
+  min-width: 5.4rem;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 0.2rem 0.3rem 0.35rem;
+  display: grid;
+  justify-items: center;
+  cursor: grab;
+  /* Sideways scrolls the shelf, upwards picks the part up. */
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.item img,
+.item svg {
+  width: 5.2rem;
+  height: 5.2rem;
+  pointer-events: none;
+}
+
+.item span {
+  font-family: 'Do Hyeon', sans-serif;
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+.item:hover {
+  background: rgb(243 234 210 / 0.25);
+}
+
+.item[aria-pressed='true'] {
+  background: var(--paper);
+}
+
+.item.cable {
+  margin-left: 1.4rem;
+  position: relative;
+}
+
+.item.cable::before {
+  content: '';
+  position: absolute;
+  left: -0.85rem;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  width: 2px;
+  background: var(--green-dark);
+}
 
 .board footer {
   display: flex;
@@ -97,413 +285,6 @@ button {
   outline-color: var(--yellow);
 }
 
-.board {
-  position: fixed;
-  inset: auto 0 0;
-}
-
-.board[inert] {
-  visibility: hidden;
-}
-
-.above {
-  position: absolute;
-  inset: auto 1.25rem calc(100% + 1.1rem);
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 1rem;
-  /* The car behind it can still be picked up. */
-  pointer-events: none;
-}
-
-.above button {
-  pointer-events: auto;
-}
-
-.hand,
-.out {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.note {
-  max-width: 25rem;
-  background: rgb(243 234 210 / 0.94);
-  border-radius: 4px;
-  padding: 0.45rem 0.7rem;
-  line-height: 1.4;
-  word-break: keep-all;
-}
-
-.above .plain {
-  flex: none;
-  padding: 0.45rem 0.8rem;
-}
-
-.weight {
-  background: rgb(243 234 210 / 0.92);
-  border-radius: 4px;
-  padding: 0.3rem 0.6rem;
-}
-
-
-.weight.over {
-  color: var(--red);
-  font-weight: 600;
-}
-
-.groups {
-  display: grid;
-  grid-template-columns: 1fr 1.25fr 1fr 1.35fr 1.35fr 0.95fr;
-  background: var(--green);
-  border-top: 5px solid var(--ink);
-  padding: 0.7rem 0.6rem 0.8rem;
-  overflow: auto hidden;
-}
-
-.group {
-  border: 0;
-  min-width: 0;
-  padding: 0 0.8rem;
-}
-
-.group + .group {
-  border-left: 2px solid var(--green-dark);
-}
-
-legend,
-.group h2 {
-  float: left;
-  font-weight: 400;
-  padding: 0;
-  font-family: 'Do Hyeon', sans-serif;
-  font-size: 1.4rem;
-  line-height: 1.2;
-}
-
-.spec {
-  margin-top: 0.2rem;
-  font-size: 0.875rem;
-  text-align: center;
-}
-
-.options {
-  clear: both;
-  display: flex;
-  margin-top: 0.35rem;
-}
-
-.part {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  text-align: center;
-  cursor: pointer;
-  border-radius: 8px;
-  padding: 0.15rem 0 0.3rem;
-}
-
-.part input,
-.switch input {
-  position: absolute;
-  opacity: 0;
-}
-
-.part span {
-  display: block;
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  word-break: keep-all;
-}
-
-.part:has(:checked) span {
-  font-weight: 600;
-}
-
-.part:has(:focus-visible),
-.switch label:has(:focus-visible) {
-  outline: 3px solid var(--ink);
-}
-
-.loose {
-  background: none;
-  border: 0;
-  cursor: grab;
-  /* Sideways scrolls the board, upwards picks the part up. */
-  touch-action: pan-x;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.switch[inert] {
-  visibility: hidden;
-}
-
-.part svg {
-  display: block;
-  width: 100%;
-  height: 64px;
-}
-
-/* Painted outlines for parts that aren't in use, the parts themselves for those that are. */
-.part svg * {
-  fill: none;
-}
-
-.part svg .a {
-  fill: var(--green-dark);
-}
-
-.part svg .line {
-  fill: none;
-  stroke: var(--green-dark);
-  stroke-width: 4;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.part:hover svg .a:not(.line) {
-  fill: #5d8369;
-}
-
-.part:hover svg .line {
-  stroke: #5d8369;
-}
-
-.part :checked + svg,
-.loose svg {
-  filter: drop-shadow(0 3px 2px rgb(23 56 42 / 0.45));
-}
-
-.part :checked + svg .a:not(.line),
-.loose svg .a:not(.line) {
-  fill: #2f7a55;
-}
-
-.part :checked + svg .line,
-.loose svg .line {
-  stroke: var(--yellow);
-}
-
-.part :checked + svg .thin,
-.loose svg .thin {
-  stroke: var(--ink);
-}
-
-.part :checked + svg .a.copper,
-.loose svg .a.copper {
-  fill: #c9713a;
-}
-
-.part :checked + svg .dark,
-.loose svg .dark {
-  fill: #8a4417;
-}
-
-.part :checked + svg .a.steel,
-.loose svg .a.steel,
-.part :checked + svg .steel,
-.loose svg .steel {
-  fill: var(--steel);
-}
-
-.part :checked + svg .a.rubber,
-.loose svg .a.rubber,
-.part :checked + svg .rubber,
-.loose svg .rubber {
-  fill: #2b2d2c;
-}
-
-.part :checked + svg .yellow,
-.loose svg .yellow,
-.part :checked + svg .light,
-.loose svg .light {
-  fill: var(--yellow);
-}
-
-.switch {
-  display: flex;
-  margin-top: 0.25rem;
-  background: var(--green-dark);
-  border-radius: 6px;
-  padding: 3px;
-}
-
-.switch label {
-  position: relative;
-  flex: 1;
-  text-align: center;
-  font-size: 0.875rem;
-  padding: 0.2rem 0;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.switch label:has(:checked) {
-  background: var(--paper);
-  font-weight: 600;
-}
-
-.gear input {
-  display: block;
-  width: 100%;
-  height: 44px;
-  margin-top: 0.6rem;
-  accent-color: var(--yellow);
-  background: none;
-  appearance: none;
-  cursor: pointer;
-}
-
-.gear input::-webkit-slider-runnable-track {
-  height: 10px;
-  border-radius: 5px;
-  background: var(--ink);
-}
-
-.gear input::-moz-range-track {
-  height: 10px;
-  border-radius: 5px;
-  background: var(--ink);
-}
-
-.gear input::-webkit-slider-thumb {
-  appearance: none;
-  width: 30px;
-  height: 30px;
-  margin-top: -10px;
-  border-radius: 50%;
-  background: var(--yellow);
-  border: 3px solid var(--ink);
-}
-
-.gear input::-moz-range-thumb {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--yellow);
-  border: 3px solid var(--ink);
-}
-
-.ends {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.875rem;
-}
-
-/* The repair tag */
-
-.slip {
-  position: fixed;
-  top: max(1.25rem, env(safe-area-inset-top));
-  left: 1.25rem;
-  width: min(21rem, calc(100vw - 2.5rem));
-  /* The car behind it can still be picked up. */
-  pointer-events: none;
-  transition: opacity 0.15s;
-}
-
-.slip:has(~ .holding) {
-  opacity: 0.15;
-}
-
-.tag {
-  position: relative;
-  background: var(--paper);
-  padding: 1rem 1.1rem 1.1rem 2.6rem;
-  border-radius: 6px;
-  clip-path: polygon(1.4rem 0, 100% 0, 100% 100%, 1.4rem 100%, 0 calc(100% - 1.4rem), 0 1.4rem);
-  line-height: 1.5;
-  word-break: keep-all;
-}
-
-.tag::before {
-  content: '';
-  position: absolute;
-  left: 0.85rem;
-  top: calc(50% - 0.45rem);
-  width: 0.9rem;
-  height: 0.9rem;
-  border-radius: 50%;
-  background: #6d8a86;
-  border: 3px solid #b8894f;
-}
-
-.tag h1 {
-  font-family: 'Do Hyeon', sans-serif;
-  font-weight: 400;
-  font-size: 1.6rem;
-  line-height: 1.2;
-  margin-bottom: 0.35rem;
-}
-
-.tag svg {
-  display: block;
-  width: 100%;
-  margin-top: 0.7rem;
-  overflow: visible;
-}
-
-.tag svg text {
-  font-size: 12px;
-  fill: var(--ink);
-}
-
-.tag svg .hot {
-  fill: var(--red);
-}
-
-.limit {
-  stroke: var(--red);
-  stroke-width: 1.5;
-  stroke-dasharray: 5 4;
-}
-
-.trace {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 3;
-  stroke-linejoin: round;
-}
-
-.forces {
-  margin-top: 0.7rem;
-  font-size: 0.875rem;
-}
-
-.forces dd {
-  display: grid;
-  grid-template-columns: 1fr 3.6rem;
-  gap: 0.6rem;
-  align-items: center;
-  margin-bottom: 0.3rem;
-}
-
-.rail {
-  display: block;
-  height: 10px;
-  border-radius: 5px;
-  background: rgb(23 56 42 / 0.16);
-  overflow: hidden;
-}
-
-.bar {
-  display: block;
-  height: 100%;
-  background: #2f7a55;
-}
-
-.bar.needed {
-  background: var(--ink);
-}
-
-.bar.short,
-.danger .bar {
-  background: var(--red);
-}
-
 #stage {
   touch-action: none;
 }
@@ -513,23 +294,18 @@ legend,
   outline-offset: -6px;
 }
 
-/* Out on the hill */
+/* Out in the yard */
 
 .gauges {
   position: fixed;
   top: max(1.25rem, env(safe-area-inset-top));
   left: 1.25rem;
   width: 15rem;
-  background: rgb(243 234 210 / 0.94);
-  border-radius: 6px;
-  padding: 0.7rem 1rem 0.9rem;
+  padding: 0.4rem 1rem 0.8rem;
 }
 
-.road {
-  display: block;
-  font-family: 'Do Hyeon', sans-serif;
-  font-size: 2.6rem;
-  line-height: 1.1;
+.gauges[hidden] {
+  display: none;
 }
 
 .gauge {
@@ -539,72 +315,116 @@ legend,
   margin-top: 0.4rem;
 }
 
-.many .gauge {
-  margin-top: 0.15rem;
-  font-size: 0.8125rem;
-}
-
 .gauge b {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.gauge .rail {
+.rail {
+  display: block;
   grid-column: 1 / -1;
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: rgb(23 56 42 / 0.18);
+  overflow: hidden;
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: 1rem;
+  background: #2f7a55;
+}
+
+.danger .bar {
+  background: var(--red);
 }
 
 .danger b {
   color: var(--red);
 }
 
-.controls,
-main > .go {
+.reading {
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading:empty {
+  display: none;
+}
+
+.news {
   position: fixed;
+  top: max(1.25rem, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  width: min(30rem, calc(100vw - 36rem));
+  display: grid;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.news p {
+  padding: 0.6rem 0.9rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.drive > .plain {
+  position: fixed;
+  top: max(1.25rem, env(safe-area-inset-top));
   right: 1.25rem;
-  bottom: max(1.5rem, env(safe-area-inset-bottom));
 }
 
-.controls {
+.pads {
+  position: fixed;
+  inset: auto 1.5rem max(1.5rem, env(safe-area-inset-bottom));
   display: flex;
-  align-items: flex-end;
-  gap: 0.8rem;
+  justify-content: center;
+  gap: 1.2rem;
+  pointer-events: none;
 }
 
-.pedal {
-  font-size: 2.2rem;
-  padding: 1.2rem 2.4rem 1rem;
+.pad {
+  display: grid;
+  gap: 0.5rem;
+  pointer-events: auto;
+}
+
+.pad button {
+  font-family: 'Do Hyeon', sans-serif;
+  font-size: 1.7rem;
+  width: 4.4rem;
+  height: 3.6rem;
+  background: var(--yellow);
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 5px 0 #b98706;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
-.pedal small {
-  display: block;
-  font-family: 'IBM Plex Sans KR', sans-serif;
-  font-size: 0.8125rem;
+.pad button.down {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #b98706;
 }
 
-.plain {
-  background: rgb(243 234 210 / 0.94);
-  border: 0;
-  border-radius: 8px;
-  padding: 0.7rem 1rem;
-}
-
-@media (hover: none) {
-  .pedal small {
-    display: none;
-  }
-}
-
-@media (max-width: 1100px) {
-  .groups {
-    grid-template-columns: repeat(6, 15rem);
-    scroll-snap-type: x proximity;
+@media (max-width: 1000px) {
+  .shelf {
+    justify-content: flex-start;
   }
 
-  .group {
-    scroll-snap-align: start;
+  .item {
+    flex: none;
+    width: 6rem;
+  }
+
+  .news {
+    top: auto;
+    bottom: 13rem;
+    width: min(30rem, calc(100vw - 1.5rem));
   }
 }
 
@@ -616,49 +436,39 @@ main > .go {
     gap: 0.5rem;
   }
 
-  .hand .note {
-    flex: 1;
-    font-size: 0.875rem;
-  }
-
-  .out {
-    justify-content: space-between;
-  }
-
   .above .go {
-    flex: none;
-    padding-inline: 1.1rem;
+    align-self: flex-end;
+    font-size: 1.5rem;
   }
 
-  .weight {
-    font-size: 0.875rem;
-    word-break: keep-all;
-  }
-
-  .slip {
-    top: 0.75rem;
-    left: 0.75rem;
-    width: calc(100vw - 1.5rem);
-  }
-
-  .tag {
+  .note,
+  .details {
     font-size: 0.9375rem;
   }
 
-  /* Two abreast, or a car full of motors hides behind its own gauges. */
-  .gauges.many {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 1rem;
-    width: calc(100vw - 2.5rem);
+  .samples,
+  .gauges {
+    top: 0.75rem;
+    left: 0.75rem;
   }
 
-  .many .road {
-    grid-column: 1 / -1;
-    font-size: 1.8rem;
+  .gauges {
+    width: 12.5rem;
   }
 
-  .go {
-    font-size: 1.5rem;
+  .edits,
+  .drive > .plain {
+    top: 0.75rem;
+    right: 0.75rem;
+  }
+
+  .item img,
+  .item svg {
+    width: 4.2rem;
+    height: 4.2rem;
+  }
+
+  .pads {
+    justify-content: space-between;
   }
 }

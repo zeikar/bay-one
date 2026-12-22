@@ -2,7 +2,7 @@
   "name": "bay-one",
   "version": "0.0.0",
   "private": true,
-  "description": "A garage where you build machines out of parts that really affect each other, break them on a hill, and work out why.",
+  "description": "A garage where you build machines out of a few simple parts that really affect each other, and switch them on.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -16,7 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@dimforge/rapier2d-deterministic-compat": "^0.21.0",
+    "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
     "@fontsource/do-hyeon": "^5.3.1",
     "@fontsource/ibm-plex-sans-kr": "^5.3.1",
     "three": "^0.188.0"

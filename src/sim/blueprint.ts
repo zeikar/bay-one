@@ -1,49 +1,61 @@
-import { settle } from './layout';
-import { batteries, chassis, gear, heatsinks, loose, motors, wheels } from './parts';
+import type { Vec } from './grid';
+import { add, key, rotate } from './grid';
+import type { Gear, Kind } from './parts';
+import { gears, parts } from './parts';
 
-/** A part bolted on somewhere (layout.ts says what `x` and `y` are). */
-export type Placed = { x: number; y: number } & (
-  | { part: 'battery'; size: keyof typeof batteries }
-  | { part: 'motor'; size: keyof typeof motors }
-  | { part: 'heatsink'; size: keyof typeof heatsinks }
-);
+export interface Placed {
+  kind: Kind;
+  /** The cell its own [0, 0, 0] sits in. y = 0 is on the floor. */
+  at: Vec;
+  /** Which of the 24 ways round (grid.ts). */
+  turn: number;
+  /** A motor's gear, and whether it runs backwards. */
+  gear?: Gear;
+  reversed?: boolean;
+  /** A lever's pair of keys, and whether it stays where it is put. */
+  keys?: number;
+  stays?: boolean;
+}
 
 /** A machine, as it is saved and shared. */
 export interface Blueprint {
-  v: 2;
-  chassis: keyof typeof chassis;
-  wheels: keyof typeof wheels;
-  gear: number;
-  /** How the batteries are joined when there is more than one. */
-  wiring: 'parallel' | 'series';
+  v: 3;
   parts: Placed[];
+  /** Pairs of places in `parts`. */
+  cables: [number, number][];
 }
 
-export const firstCar: Blueprint = {
-  v: 2,
-  chassis: 'light',
-  wheels: 'trail',
-  gear: 4.5,
-  wiring: 'parallel',
-  parts: [
-    { part: 'battery', size: 'small', x: 0, y: 0.045 },
-    { part: 'motor', size: 'small', x: -0.4, y: 0.045 },
-  ],
-};
+export const nothing: Blueprint = { v: 3, parts: [], cables: [] };
 
-/** Far more than fit on a car; a link asking for more is not a car. */
-const MOST_PARTS = 60;
+/** Pairs of keys a lever can answer to, one above the other on a keyboard: forwards, backwards. */
+export const keyPairs = ['QA', 'WS', 'ED', 'RF'] as const;
 
-function has(catalogue: object, id: unknown): id is string {
-  return typeof id === 'string' && Object.hasOwn(catalogue, id);
+/** How far from the middle of the bay a machine may reach, in cells. */
+export const bay = { x: 11, y: 13, z: 9 };
+export const MOST_PARTS = 150;
+
+export const cellsOf = (p: Placed): Vec[] => parts[p.kind].cells.map((c) => add(p.at, rotate(p.turn, c)));
+
+/** The part in each filled cell, by the cell's name. */
+export function filled(all: readonly Placed[]): Map<string, number> {
+  return new Map(all.flatMap((p, i) => cellsOf(p).map((c): [string, number] => [key(c), i])));
 }
+
+export const inBay = (c: Vec): boolean => Math.abs(c[0]) <= bay.x && c[1] >= 0 && c[1] <= bay.y && Math.abs(c[2]) <= bay.z;
+
+const has = (o: object, id: unknown): boolean => typeof id === 'string' && Object.hasOwn(o, id);
+const whole = (n: unknown, below: number): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < below;
 
 function parsePart(raw: unknown): Placed | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { part, size, x, y } = raw as Record<string, unknown>;
-  if (!has(loose, part) || !has(loose[part as keyof typeof loose], size)) return null;
-  if (typeof x !== 'number' || typeof y !== 'number' || !(Math.abs(x) < 5 && y >= 0 && y < 20)) return null;
-  return { part, size, x, y } as Placed;
+  const { kind, at, turn, gear, reversed, keys, stays } = raw as Record<string, unknown>;
+  if (!has(parts, kind) || !whole(turn, 24)) return null;
+  if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isInteger)) return null;
+  const p: Placed = { kind: kind as Kind, at: [at[0], at[1], at[2]], turn };
+  if (!cellsOf(p).every(inBay)) return null;
+  if (p.kind === 'motor') return { ...p, gear: has(gears, gear) ? (gear as Gear) : 'middle', reversed: reversed === true };
+  if (p.kind === 'lever') return { ...p, keys: whole(keys, keyPairs.length) ? keys : 0, stays: stays === true };
+  return p;
 }
 
 /** Reads a blueprint someone else may have written. Null when it isn't one this version can build. */
@@ -56,20 +68,18 @@ export function parseBlueprint(json: string): Blueprint | null {
   }
   if (typeof raw !== 'object' || raw === null) return null;
   const b = raw as Record<string, unknown>;
-  if (b.v !== 2 || !has(chassis, b.chassis) || !has(wheels, b.wheels)) return null;
-  if (b.wiring !== 'parallel' && b.wiring !== 'series') return null;
-  if (typeof b.gear !== 'number' || !(b.gear >= gear.min && b.gear <= gear.max)) return null;
-  if (!Array.isArray(b.parts) || b.parts.length > MOST_PARTS) return null;
-  const parts = b.parts.map(parsePart);
-  if (parts.includes(null)) return null;
-  const frame = b.chassis as Blueprint['chassis'];
-  return {
-    v: 2,
-    chassis: frame,
-    wheels: b.wheels as Blueprint['wheels'],
-    gear: Math.round(b.gear / gear.step) * gear.step,
-    wiring: b.wiring,
-    // Nothing floats and nothing overlaps, whatever the link says.
-    parts: settle(frame, parts as Placed[]),
-  };
+  if (b.v !== 3 || !Array.isArray(b.parts) || !Array.isArray(b.cables) || b.parts.length > MOST_PARTS) return null;
+  const all = b.parts.map(parsePart);
+  if (all.includes(null)) return null;
+  const placed = all as Placed[];
+  // Two parts in one cell would burst apart.
+  if (filled(placed).size !== placed.reduce((sum, p) => sum + parts[p.kind].cells.length, 0)) return null;
+  const cables = new Map<string, [number, number]>();
+  for (const c of b.cables as unknown[]) {
+    if (!Array.isArray(c) || !whole(c[0], placed.length) || !whole(c[1], placed.length) || c[0] === c[1]) return null;
+    if (!c.every((i) => parts[placed[i as number]!.kind].wired)) return null;
+    const pair: [number, number] = [Math.min(c[0], c[1]), Math.max(c[0], c[1])];
+    cables.set(pair.join(), pair);
+  }
+  return { v: 3, parts: placed, cables: [...cables.values()] };
 }

@@ -1,35 +1,33 @@
 import { expect, it } from 'vitest';
-import { firstCar, parseBlueprint } from './blueprint';
+import { car, sweeper, walker } from '../examples';
+import type { Blueprint } from './blueprint';
+import { nothing, parseBlueprint } from './blueprint';
 
-it('reads back what it saved', () => {
-  expect(parseBlueprint(JSON.stringify(firstCar))).toEqual(firstCar);
+it.each([['car', car], ['walker', walker], ['sweeper', sweeper], ['nothing', nothing]])('reads back what was saved: %s', (_, b) => {
+  expect(parseBlueprint(JSON.stringify(b))).toEqual(b);
 });
 
-it.each([
+const with0 = (change: object): string => JSON.stringify({ ...car, parts: [{ ...car.parts[0], ...change }, ...car.parts.slice(1)] });
+it.each<[string, string]>([
   ['not JSON', '{'],
-  ['not an object', 'null'],
-  ['another version', JSON.stringify({ ...firstCar, v: 1 })],
-  ['a part that does not exist', JSON.stringify({ ...firstCar, parts: [{ part: 'warp', size: 'small', x: 0, y: 0 }] })],
-  ['a name every object has', JSON.stringify({ ...firstCar, parts: [{ part: 'motor', size: 'toString', x: 0, y: 0 }] })],
-  ['a part that is nowhere', JSON.stringify({ ...firstCar, parts: [{ part: 'motor', size: 'small', x: null, y: 0 }] })],
-  ['more parts than any car', JSON.stringify({ ...firstCar, parts: Array(1000).fill(firstCar.parts[0]) })],
-  ['no parts list', JSON.stringify({ ...firstCar, parts: undefined })],
-  ['missing wheels', JSON.stringify({ ...firstCar, wheels: undefined })],
-  ['a gear out of range', JSON.stringify({ ...firstCar, gear: 100 })],
-  ['a gear that is not a number', JSON.stringify({ ...firstCar, gear: '8' })],
-])('turns away %s', (_, json) => {
+  ['not a machine', '[]'],
+  ['another version', JSON.stringify({ ...car, v: 2 })],
+  ['a part that does not exist', with0({ kind: 'warp' })],
+  ['a name every object has', with0({ kind: 'toString' })],
+  ['a turn that does not exist', with0({ turn: 24 })],
+  ['half a cell', with0({ at: [0.5, 3, 0] })],
+  ['a part under the floor', with0({ at: [0, -1, 0] })],
+  ['a part far outside the bay', with0({ at: [1e9, 3, 0] })],
+  ['two parts in one cell', with0({ at: [0, 4, 0] })],
+  ['too many parts', JSON.stringify({ ...car, parts: Array(1000).fill(car.parts[0]) })],
+  ['a cable to nowhere', JSON.stringify({ ...car, cables: [[1, 99]] })],
+  ['a cable on a plate', JSON.stringify({ ...car, cables: [[0, 1]] })],
+  ['a cable to itself', JSON.stringify({ ...car, cables: [[1, 1]] })],
+])('refuses %s', (_, json) => {
   expect(parseBlueprint(json)).toBeNull();
 });
 
-it('drops anything it does not know', () => {
-  expect(parseBlueprint(JSON.stringify({ ...firstCar, note: 'hi' }))).toEqual(firstCar);
-});
-
-it('moves a gear between two notches to the nearest one', () => {
-  expect(parseBlueprint(JSON.stringify({ ...firstCar, gear: 4.3333 }))?.gear).toBe(4.5);
-});
-
-it('sets down whatever a link leaves in the air', () => {
-  const floating = { part: 'motor', size: 'small', x: 0.4, y: 0.5 };
-  expect(parseBlueprint(JSON.stringify({ ...firstCar, parts: [floating] }))?.parts).toEqual([{ ...floating, y: 0.045 }]);
+it('keeps one of a cable given twice', () => {
+  const twice: Blueprint = { ...car, cables: [[1, 2], [2, 1]] };
+  expect(parseBlueprint(JSON.stringify(twice))?.cables).toEqual([[1, 2]]);
 });

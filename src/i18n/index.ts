@@ -2,7 +2,6 @@ import { en } from './en';
 import { ko } from './ko';
 import type { Strings } from './types';
 
-export { metres, newtons, percent } from './types';
 
 /** Each language by its own name. */
 const languages = { en: { name: 'English', strings: en }, ko: { name: '한국어', strings: ko } };
@@ -27,7 +26,7 @@ export const text: Strings = languages[language].strings;
 
 export const others = (Object.keys(languages) as Language[]).filter((l) => l !== language).map((id) => ({ id, name: languages[id].name }));
 
-/** Starts the page again in another language. The car comes back from the address. */
+/** Starts the page again in another language. The machine comes back from the address. */
 export function switchTo(next: Language): void {
   try {
     localStorage.setItem(KEY, next);

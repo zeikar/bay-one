@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { car, sweeper, walker } from '../examples';
+import type { Placed } from './blueprint';
+import { canStand, contacts, openFaces, pick, STAND, waysToPlace } from './build';
+import type { Vec } from './grid';
+import { turns } from './grid';
+
+const UP: Vec = [0, 1, 0];
+const block = (at: Vec): Placed => ({ kind: 'block', at, turn: 0 });
+const axisOf = (p: Placed | undefined): Vec => turns[p!.turn]!.y;
+
+describe('what holds what', () => {
+  it('two blocks hold each other fast', () => {
+    expect(contacts([block([0, 0, 0]), block([1, 0, 0])])).toMatchObject([{ a: 0, b: 1, turner: null }]);
+  });
+
+  it('a motor turns what is on its end, and holds on by its other sides', () => {
+    const motor: Placed = { kind: 'motor', at: [0, 1, 0], turn: 0 };
+    const found = contacts([motor, block([0, 0, 0]), block([0, 2, 0])]);
+    expect(found.find((c) => c.b === 1)?.turner).toBeNull();
+    expect(found.find((c) => c.b === 2)?.turner).toBe('a');
+  });
+
+  it('a wheel holds by its hub and not by its tread', () => {
+    const wheel: Placed = { kind: 'wheel', at: [0, 1, 0], turn: 0 };
+    expect(contacts([wheel, block([0, 2, 0])])).toHaveLength(1);
+    expect(contacts([wheel, block([1, 2, 0])])).toHaveLength(0);
+    expect(contacts([wheel, block([2, 1, 0])])).toHaveLength(0);
+  });
+});
+
+describe('putting a part on', () => {
+  it('starts on the stand', () => {
+    expect(waysToPlace([], 'plate', STAND, UP)[0]).toMatchObject({ kind: 'plate', at: STAND });
+  });
+
+  it('points a motor away from the face it goes on, and lays a wheel flat against it', () => {
+    const side: Vec = [0, 0, 1];
+    const all = [block([0, 3, 0])];
+    expect(axisOf(waysToPlace(all, 'motor', [0, 3, 1], side)[0])).toEqual(side);
+    const [wheel] = waysToPlace(all, 'wheel', [0, 3, 1], side);
+    expect(Math.abs(axisOf(wheel)[2])).toBe(1);
+    expect(wheel!.at).toEqual([0, 3, 1]);
+  });
+
+  it('offers each way round once', () => {
+    const all = [block([0, 5, 0])];
+    expect(waysToPlace(all, 'block', [0, 6, 0], UP)).toHaveLength(1);
+    expect(waysToPlace(all, 'beam', [0, 6, 0], UP)).toHaveLength(3);
+    expect(waysToPlace(all, 'motor', [0, 6, 0], UP)).toHaveLength(6);
+  });
+
+  it('never puts a part inside another, outside the bay, or on nothing', () => {
+    const all = [block([0, 3, 0])];
+    expect(canStand(all, block([0, 3, 0]))).toBe(false);
+    expect(canStand(all, block([0, 5, 0]))).toBe(false);
+    expect(canStand(all, block([40, 0, 0]))).toBe(false);
+    expect(canStand(all, block([0, 4, 0]))).toBe(true);
+    expect(canStand(all, block([5, 0, 5]))).toBe(true);
+    const wheel: Placed = { kind: 'wheel', at: [0, 3, 0], turn: 0 };
+    expect(waysToPlace([wheel], 'block', [2, 3, 0], [1, 0, 0])).toHaveLength(0);
+  });
+
+  it.each([['car', car], ['walker', walker], ['sweeper', sweeper]])('could have built the %s part by part', (_, b) => {
+    // Whatever order it takes, every part finds something already there to hold it.
+    let left = [...b.parts];
+    const built: Placed[] = [];
+    while (left.length > 0) {
+      const next = left.find((p) => canStand(built, p));
+      expect(next).toBeDefined();
+      built.push(next!);
+      left = left.filter((p) => p !== next);
+    }
+  });
+});
+
+describe('pointing', () => {
+  const all = [block([0, 5, 0]), block([0, 5, 3])];
+
+  it('finds the nearest face looked at', () => {
+    expect(pick(all, [0, 5, 20], [0, 0, -1])).toEqual({ cell: [0, 5, 4], out: [0, 0, 1], part: 1 });
+    expect(pick(all, [0, 20, 0], [0, -1, 0])).toEqual({ cell: [0, 6, 0], out: UP, part: 0 });
+  });
+
+  it('finds the stand, the floor, and nothing in the sky', () => {
+    expect(pick([], [0, 20, 0], [0, -1, 0])).toEqual({ cell: STAND, out: UP, part: null });
+    expect(pick([], [4.2, 20, 0], [0, -1, 0])).toEqual({ cell: [4, 0, 0], out: UP, part: null });
+    expect(pick(all, [0, 8, 20], [0, 1, 0])).toBeNull();
+  });
+
+  it('lists no face that is covered or blank', () => {
+    expect(openFaces([block([0, 5, 0])])).toHaveLength(6);
+    expect(openFaces([block([0, 5, 0]), block([1, 5, 0])])).toHaveLength(10);
+    expect(openFaces([{ kind: 'wheel', at: [0, 5, 0], turn: 0 }])).toHaveLength(2);
+  });
+});

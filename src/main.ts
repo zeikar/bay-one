@@ -2,22 +2,21 @@ import '@fontsource/do-hyeon';
 import '@fontsource/ibm-plex-sans-kr/400.css';
 import '@fontsource/ibm-plex-sans-kr/600.css';
 import './ui/style.css';
+import { car } from './examples';
 import { language, text } from './i18n';
-import { firstCar, parseBlueprint } from './sim/blueprint';
+import { parseBlueprint } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
-import { DT, loadPhysics, Run } from './sim/run';
-import { Board } from './ui/board';
-import { Dash } from './ui/dash';
+import { DT, loadPhysics, World } from './sim/world';
+import { Bench } from './ui/bench';
 import { el } from './ui/dom';
-import { repairTag } from './ui/tag';
+import { Drive } from './ui/drive';
 import { Stage } from './view/stage';
 
+/** The door goes up while the machine is let down from its stand. */
 const DOOR_SECONDS = 0.7;
-/** The way back appears where the pedal was, so a tap meant for the pedal must not press it. */
-const BACK_AFTER_MS = 700;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 
-/** The blueprint in the page's address, so a reload keeps the car and a link shares it. */
+/** The blueprint in the page's address, so a reload keeps the machine and a link shares it. */
 function fromAddress(): Blueprint | null {
   try {
     return parseBlueprint(decodeURIComponent(location.hash.slice(1)));
@@ -37,9 +36,7 @@ function openStage(canvas: HTMLCanvasElement): Stage | null {
 
 async function open(): Promise<void> {
   document.documentElement.lang = language;
-  // The road signs are drawn once, so their font has to be here first.
-  const signs = document.fonts.load('92px "Do Hyeon"', '0123456789mkg').catch((error: unknown) => console.error(error));
-  await Promise.all([loadPhysics(), signs]);
+  await loadPhysics();
   const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
   const stage = openStage(canvas);
   if (!stage) {
@@ -47,125 +44,90 @@ async function open(): Promise<void> {
     return;
   }
 
-  let blueprint = fromAddress() ?? firstCar;
-  let run: Run | null = null;
+  let blueprint = fromAddress() ?? car;
+  let world: World | null = null;
+  let main = 0;
   let door = 0;
-  let pedal = false;
-  let furthest = 0;
   let owed = 0;
   let lastFocus: Element | null = null;
 
-  const dash = new Dash();
-  stage.showCar(blueprint);
-  const board = new Board(blueprint, stage, canvas, (b) => {
+  stage.showBuild(blueprint);
+  const drive = new Drive();
+  const bench = new Bench(blueprint, stage, canvas, (b) => {
     blueprint = b;
     history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(b))}`);
-    stage.showCar(b);
+    stage.showBuild(b);
+    bench.start.disabled = b.parts.length === 0;
   });
-  const back = el('button', { className: 'go', type: 'button' }, text.back);
-  const slip = el('div', { className: 'slip' });
-  if (location.hash.length > 1 && !fromAddress()) slip.append(el('p', { className: 'tag' }, text.badBlueprint));
-  ui.append(slip, board.root);
+  bench.start.disabled = blueprint.parts.length === 0;
+  ui.append(bench.root);
+  if (location.hash.length > 1 && !fromAddress()) bench.say(text.badBlueprint);
 
-  const cover = new ResizeObserver(() => stage.setCovered(board.root.inert ? 0 : board.root.offsetHeight));
-  cover.observe(board.root);
-  stage.setCovered(board.root.offsetHeight);
+  const cover = new ResizeObserver(() => stage.setCovered(bench.root.inert ? 0 : bench.board.offsetHeight));
+  cover.observe(bench.board);
 
   function goOut(): void {
-    if (run) return;
-    board.cancel();
-    run = new Run(blueprint);
-    pedal = false;
+    if (world || blueprint.parts.length === 0) return;
+    bench.leave();
+    stage!.showBuild(blueprint);
+    world = new World(blueprint);
+    // Whatever is steered is what to look at.
+    main = Math.max(0, blueprint.parts.findIndex((p) => p.kind === 'lever' || p.kind === 'battery'));
     owed = 0;
-    slip.replaceChildren();
     lastFocus = document.activeElement;
     canvas.blur();
-    // Hidden rather than removed, which would scroll the board back to its start.
-    board.root.inert = true;
-    ui.append(dash.root);
-    dash.prepare(run);
+    // Hidden rather than removed, which would scroll the shelf back to its start.
+    bench.root.inert = true;
+    drive.prepare(blueprint);
+    ui.append(drive.root);
     stage!.setCovered(0);
   }
 
   function goBack(): void {
-    if (!run) return;
-    run.free();
-    run = null;
+    if (!world) return;
+    world.free();
+    world = null;
     door = 0;
-    pedal = false;
-    dash.root.remove();
-    back.remove();
-    board.root.inert = false;
+    drive.root.remove();
+    bench.root.inert = false;
     if (lastFocus instanceof HTMLElement) lastFocus.focus();
-    stage!.setCovered(board.root.offsetHeight);
+    stage!.setCovered(bench.board.offsetHeight);
     stage!.garage.openDoor(0);
-    stage!.showCar(blueprint);
-    stage!.render(null, 0, true);
+    stage!.showBuild(blueprint);
+    stage!.goHome();
   }
 
-  function finish(done: Run): void {
-    furthest = Math.max(furthest, done.best);
-    stage!.outside.plantFlag(furthest);
-    slip.replaceChildren(repairTag(done.report!, done.car.motors.map((m) => m.maxTemp)));
-    dash.root.remove();
-    back.disabled = true;
-    setTimeout(() => (back.disabled = false), BACK_AFTER_MS);
-    ui.append(back);
-  }
-
-  board.start.addEventListener('click', goOut);
-  dash.tow.addEventListener('click', goBack);
-  back.addEventListener('click', goBack);
-
-  dash.pedal.addEventListener('pointerdown', (e) => {
-    dash.pedal.setPointerCapture(e.pointerId);
-    pedal = true;
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) dash.pedal.addEventListener(type, () => (pedal = false));
-  dash.pedal.addEventListener('contextmenu', (e) => e.preventDefault());
+  bench.start.addEventListener('click', goOut);
+  drive.stop.addEventListener('click', goBack);
+  canvas.addEventListener('click', (e) => world && drive.watch(stage.partAt(e.clientX, e.clientY)));
 
   addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && run && !run.report) {
-      // Also keeps a held pedal from pressing whichever button has focus.
-      e.preventDefault();
-      pedal = true;
-    } else if (e.code === 'Enter' && e.repeat) {
-      e.preventDefault();
-    } else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
+    if (e.key === 'Escape' && world) goBack();
+    else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
       // Or the same press goes on to click whatever gets focus here.
       e.preventDefault();
-      if (!run) goOut();
-      else if (run.report) goBack();
+      if (e.repeat) return;
+      if (world) goBack();
+      else goOut();
     }
-  });
-  addEventListener('keyup', (e) => {
-    if (e.code !== 'Space') return;
-    if (run && !run.report) e.preventDefault();
-    pedal = false;
   });
   // Someone else's link, opened in this tab. Our own changes to the address don't come through here.
   addEventListener('hashchange', () => location.reload());
-  addEventListener('blur', () => (pedal = false));
 
   let last = performance.now();
-  let first = true;
   function frame(now: number): void {
-    // A tab left in the background must not come back to minutes of driving.
+    // A tab left in the background must not come back to minutes of running.
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (run) {
+    if (world) {
       if (door < 1) {
         door = Math.min(1, door + dt / DOOR_SECONDS);
         stage!.garage.openDoor(door);
-      } else if (!run.report) {
-        for (owed += dt; owed >= DT; owed -= DT) run.step(pedal);
-        dash.show(run);
-        if (run.report) finish(run);
-      }
-      dash.pedal.classList.toggle('down', pedal);
+      } else for (owed += dt; owed >= DT; owed -= DT) world.step(drive.position);
+      stage!.showRun(blueprint, world, drive.position, main, (1 - door) ** 2, dt);
+      drive.show(world);
     }
-    stage!.render(run, dt, first);
-    first = false;
+    stage!.render(dt);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

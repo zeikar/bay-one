@@ -1,81 +1,67 @@
-// The parts catalogue: numbers only, no words. Units are SI, temperatures in °C.
-// This is each part's outside, all the car ever sees (VISION.md § Parts).
+import type { Vec } from './grid';
 
-/** Seen from the side, as the car is built and driven. */
-export interface Size {
-  w: number;
-  h: number;
-}
+/** Edge of one cell, in metres. */
+export const CELL = 0.2;
 
-export interface Chassis {
+/**
+ * What a face does to whatever sits against it. Two solid faces hold each other fast, a turning face
+ * lets the other side spin, and a blank face holds nothing.
+ */
+export type Face = 'solid' | 'turning' | 'blank';
+
+export interface Part {
+  /** The cells it fills, around its own [0, 0, 0]. */
+  cells: readonly Vec[];
+  /** Kilograms. */
   mass: number;
-  /** Distance between the axles. */
-  wheelbase: number;
-  /** Height of the frame's own weight above the axles. */
-  height: number;
+  face: (cell: Vec, out: Vec) => Face;
+  /** Takes a cable. */
+  wired?: true;
 }
 
-export interface Battery extends Size {
-  mass: number;
-  volts: number;
-  /** Internal resistance: why a small battery sags under a heavy load. */
-  ohms: number;
-  /** Energy when full, in joules. */
-  joules: number;
-}
+const line = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+const solid = (): Face => 'solid';
+/** Turns whatever is on top of it. */
+const spindle = (_: Vec, out: Vec): Face => (out[1] === 1 ? 'turning' : 'solid');
 
-export interface Motor extends Size {
-  mass: number;
-  /** Newton-metres per amp, and also volts per rad/s of back-EMF: the same constant. */
-  torquePerAmp: number;
-  ohms: number;
-  /** The winding burns out above this. */
-  maxTemp: number;
-}
+const catalogue = {
+  block: { cells: [[0, 0, 0]], mass: 2, face: solid },
+  beam: { cells: line(-2, 2).map((x): Vec => [x, 0, 0]), mass: 6, face: solid },
+  plate: { cells: line(-1, 1).flatMap((z) => line(-2, 2).map((x): Vec => [x, 0, z])), mass: 14, face: solid },
+  axle: { cells: [[0, 0, 0]], mass: 3, face: spindle },
+  wheel: {
+    cells: line(-1, 1).flatMap((z) => line(-1, 1).map((x): Vec => [x, 0, z])),
+    mass: 6,
+    // Only the hub, on both sides.
+    face: (cell, out) => (out[1] !== 0 && cell[0] === 0 && cell[2] === 0 ? 'solid' : 'blank'),
+  },
+  motor: { cells: [[0, 0, 0]], mass: 9, face: spindle, wired: true },
+  battery: { cells: [[0, 0, 0], [1, 0, 0]], mass: 14, face: solid, wired: true },
+  lever: { cells: [[0, 0, 0]], mass: 2, face: solid, wired: true },
+} satisfies Record<string, Part>;
 
-export interface Wheels {
-  /** One wheel. */
-  mass: number;
-  radius: number;
-  grip: number;
-}
+export type Kind = keyof typeof catalogue;
+export const parts: Record<Kind, Part> = catalogue;
+export const kinds = Object.keys(catalogue) as Kind[];
 
-export interface Heatsink extends Size {
-  mass: number;
-  /** Extra watts per degree above the air, carried away from the motors it touches. */
-  cooling: number;
-}
+export const WHEEL_RADIUS = 1.5 * CELL;
 
-export const chassis = {
-  light: { mass: 60, wheelbase: 1.45, height: 0.18 },
-  long: { mass: 75, wheelbase: 1.95, height: 0.14 },
-} satisfies Record<string, Chassis>;
+/** Turns of the motor for one turn of its shaft. */
+export const gears = { fast: 16, middle: 32, strong: 80 };
+export type Gear = keyof typeof gears;
 
-export const batteries = {
-  small: { w: 0.26, h: 0.24, mass: 14, volts: 36, ohms: 0.035, joules: 150_000 },
-  medium: { w: 0.36, h: 0.29, mass: 30, volts: 48, ohms: 0.018, joules: 300_000 },
-  large: { w: 0.5, h: 0.36, mass: 58, volts: 72, ohms: 0.012, joules: 900_000 },
-} satisfies Record<string, Battery>;
+export const motor = {
+  /** Newton metres per amp, and volts per radian a second. */
+  strength: 0.09,
+  ohms: 0.3,
+  /** Newton metres that rubbing in the gears takes, for each turn of gearing. It holds light things still. */
+  drag: 0.08,
+  maxTemp: 140,
+  /** Joules to warm the winding by one degree. Copper is a small share of a motor and heats long before its casing. */
+  heatCapacity: 430,
+  /** Watts carried away per degree above the air. */
+  cooling: 4,
+};
+export const AIR_TEMP = 25;
 
-export const motors = {
-  small: { w: 0.22, h: 0.22, mass: 9, torquePerAmp: 0.09, ohms: 0.06, maxTemp: 140 },
-  medium: { w: 0.29, h: 0.29, mass: 17, torquePerAmp: 0.12, ohms: 0.045, maxTemp: 150 },
-  large: { w: 0.38, h: 0.38, mass: 50, torquePerAmp: 0.16, ohms: 0.032, maxTemp: 155 },
-} satisfies Record<string, Motor>;
-
-export const wheels = {
-  road: { mass: 6, radius: 0.27, grip: 0.72 },
-  trail: { mass: 9, radius: 0.31, grip: 0.95 },
-  mud: { mass: 15, radius: 0.38, grip: 1.15 },
-} satisfies Record<string, Wheels>;
-
-export const heatsinks = {
-  fins: { w: 0.24, h: 0.13, mass: 5, cooling: 14 },
-  tower: { w: 0.24, h: 0.31, mass: 14, cooling: 34 },
-} satisfies Record<string, Heatsink>;
-
-/** The parts that go anywhere on the car, any number of times. */
-export const loose = { battery: batteries, motor: motors, heatsink: heatsinks };
-
-/** Motor turns per wheel turn. */
-export const gear = { min: 3, max: 16, step: 0.5 };
+export const battery = { volts: 36, ohms: 0.03, joules: 500_000 };

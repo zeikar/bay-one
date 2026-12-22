@@ -1,90 +1,55 @@
-import { bridge } from '../sim/hill';
-import { axleOf, GEAR_MASS } from '../sim/car';
-import { touching } from '../sim/layout';
-import { batteries, chassis, heatsinks, motors, wheels } from '../sim/parts';
-import type { Placed } from '../sim/blueprint';
 import type { Strings } from './types';
-import { metres } from './types';
-
-const degrees = (t: number): string => `${Math.round(t)}°C`;
 
 export const en: Strings = {
-  parts: { chassis: 'Chassis', wheels: 'Wheels', gear: 'Gear', battery: 'Batteries', motor: 'Motors', heatsink: 'Heatsinks', wiring: 'Battery wiring' },
-  options: {
-    chassis: { light: 'Light', long: 'Long' },
-    wheels: { road: 'Road', trail: 'Trail', mud: 'Mud' },
-    battery: { small: 'Small', medium: 'Medium', large: 'Large' },
-    motor: { small: 'Small', medium: 'Medium', large: 'Large' },
-    heatsink: { fins: 'Small', tower: 'Large' },
-    wiring: { parallel: 'Side by side', series: 'In series' },
+  part: { block: 'Block', beam: 'Beam', plate: 'Plate', axle: 'Axle', wheel: 'Wheel', motor: 'Motor', battery: 'Battery', lever: 'Lever' },
+  about: {
+    block: 'Holds on every side.',
+    beam: 'Five blocks long. Holds on every side.',
+    plate: 'Five blocks by three. Holds on every side.',
+    axle: 'What sits on its steel end turns freely.',
+    wheel: 'Holds by its hub, on either side.',
+    motor: 'Turns what sits on its steel end. Needs a cable.',
+    battery: 'Feeds whatever its cables lead to.',
+    lever: 'Lets power through one way, the other way, or not at all.',
   },
-  partName: (p) => `${{ small: 'Small', medium: 'Medium', large: 'Large', fins: 'Small', tower: 'Large' }[p.size]} ${p.part}`,
-  partSpec(p) {
-    const part = p as Placed;
-    if (part.part === 'battery') return `${batteries[part.size].volts}V, ${batteries[part.size].mass}kg`;
-    if (part.part === 'motor') return `${motors[part.size].mass + GEAR_MASS}kg, burns out at ${degrees(motors[part.size].maxTemp)}`;
-    return `${heatsinks[part.size].mass}kg`;
-  },
-  partHere(p, all) {
-    if (p.part === 'motor') return axleOf(p) === 'rear' ? 'Turns the back wheels here.' : 'Turns the front wheels here.';
-    if (p.part === 'heatsink') return all.some((o) => o.part === 'motor' && touching(p, o)) ? 'Cools the motor it touches.' : 'Has to touch a motor to cool it.';
-    return '';
-  },
-  chassisSpec: (b) => `${chassis[b.chassis].mass}kg, axles ${chassis[b.chassis].wheelbase}m apart`,
-  wheelsSpec: (b) => `Grip ${wheels[b.wheels].grip}, ${wheels[b.wheels].mass}kg each`,
-  gearSpec: (b) => `${b.gear}:1 ratio`,
-  howTo: 'Drag parts onto the car. Stack them, or use as many as you like.',
-  noPlace: 'It needs something to stand on.',
-  full: 'There’s no room left for that.',
-  letGo: 'Let go to take it off.',
-  cameOff: (n) => (n === 1 ? 'One part had no room left and came off. Undo puts it back.' : `${n} parts had no room left and came off. Undo puts them back.`),
-  carKeys: 'The car. Left and right pick a part, with Shift they move it, and Delete takes it off.',
-  remove: 'Take it off',
+  cable: 'Cable',
+  cableFrom: 'Cable. Click a battery, lever or motor to plug it in.',
+  cableTo: 'Now click where the other end goes. Doing it again unplugs it.',
+  notWired: 'Cables go on batteries, levers and motors.',
+  howTo: 'Pick a part, then click where it goes. Drag to look around.',
+  putOn: 'Click a face to put it on. R turns it.',
+  cantHold: 'Nothing there would hold it.',
+  full: 'The bay is full.',
+  examplesTitle: 'Take one apart',
+  examples: { car: 'Car', walker: 'Walker', sweeper: 'Sweeper' },
   undo: 'Undo',
-  gearEnds: { fast: 'Faster', strong: 'Stronger' },
-  weight: (kg) => `Weighs ${kg}kg, bridge holds ${bridge.maxMass}kg`,
-  start: 'Raise the shutter',
-  pedal: 'Go',
-  pedalHint: 'or hold Space',
-  tow: 'Tow it back',
-  back: 'Back to the garage',
-  temp: (motor, count) => (count > 1 ? `Motor ${motor}` : 'Motor temperature'),
-  charge: 'Battery',
-  degrees,
-  limit: (t) => `Burns out at ${degrees(t)}`,
-  fromGarage: 'Garage',
-  forces: { needed: 'Force the slope needs', motor: 'Force the motor has', grip: 'Force the tyres can hold' },
-  alsoBurnt: (n) => (n === 1 ? 'One motor had burnt out before that.' : `${n} motors had burnt out before that.`),
-  verdict(r) {
-    const at = metres(r.road);
-    switch (r.outcome) {
-      case 'summit':
-        return { title: 'Over the top', why: `It took ${r.seconds.toFixed(1)} seconds, and the motor got to ${degrees(r.peakTemp)}.` };
-      case 'burnt':
-        return {
-          title: r.motors > 1 ? `The last motor burnt out at ${at}` : `The motor burnt out at ${at}`,
-          why: {
-            stopped: 'The motor was stuck with the current still flowing. A motor that can’t turn makes nothing but heat.',
-            spinning: 'The tyres lost their grip first. The wheels spun, the car stayed put, and the motor kept heating up.',
-            gripping: 'The harder a motor works, the more current it draws, and the faster it heats up.',
-          }[r.wheels],
-        };
-      case 'slipped':
-        return { title: `The wheels spun at ${at}`, why: 'The motor had force to spare, but the tyres couldn’t hold the ground. They hold only as well as the weight on the driven wheels lets them.' };
-      case 'stalled':
-        return { title: `Not enough force at ${at}`, why: 'The motor gave everything it had, and the slope needed more.' };
-      case 'flipped':
-        return { title: `It tipped over backwards at ${at}`, why: 'With the weight far back or high up, a hard push from the back wheels lifts the front.' };
-      case 'bridge':
-        return { title: 'The bridge gave way', why: `The car weighs ${r.mass}kg, and the bridge holds ${bridge.maxMass}kg.` };
-      case 'dead':
-        return r.missing === 'motor'
-          ? { title: 'Nothing happened', why: 'There’s no motor on the car.' }
-          : { title: 'Nothing happened', why: 'There’s no battery on the car.' };
-      case 'empty':
-        return { title: `The battery ran dry at ${at}`, why: 'The more current a car draws, the sooner its battery is empty.' };
-    }
+  clear: 'Clear',
+  start: 'Power on',
+  stop: 'Back to the bay',
+  turn: 'Turn it',
+  takeOff: 'Take it off',
+  gear: 'Gear',
+  gears: { fast: 'Fast', middle: 'Middle', strong: 'Strong' },
+  reversed: 'Backwards',
+  keys: 'Keys',
+  stays: 'Stays put',
+  battery: 'Battery',
+  hottest: 'Hottest motor',
+  degrees: (t) => `${Math.round(t)}°C`,
+  reading: (turns, amps, temp) => `Motor: ${Math.round(turns)} turns a minute, ${Math.round(amps)}A, ${Math.round(temp)}°C`,
+  burnt: {
+    locked: 'A motor burnt out. What it should turn is also fixed to the side that holds it, so it could only heat up.',
+    stuck: 'A motor burnt out. It was too weak to turn its load, and a motor that can’t turn makes nothing but heat. A stronger gear helps.',
+    worked: 'A motor burnt out. The harder it works, the more current it draws and the faster it heats up.',
   },
+  unplugged: 'A cable was pulled out.',
+  shorted: 'Two levers are feeding the same place opposite ways. That is a short circuit, and it only drains the battery.',
+  flat: 'The battery is flat.',
+  noBattery: 'There’s no battery, so nothing will turn.',
+  noLever: 'There’s no lever, so whatever the battery feeds runs all the time.',
+  stage: 'The bay. Arrow keys go from place to place, Enter puts the part there, R turns it, and Delete takes one off.',
+  forwards: 'forwards',
+  backwards: 'backwards',
   noWebgl: 'This browser can’t show the 3D view. Please try another one.',
-  badBlueprint: 'The blueprint in this link couldn’t be read, so here is the first car instead.',
+  badBlueprint: 'The machine in this link is from an older Bay One or couldn’t be read, so here is the car instead.',
 };

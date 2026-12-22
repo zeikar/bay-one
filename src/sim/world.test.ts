@@ -1,0 +1,127 @@
+import { beforeAll, expect, it } from 'vitest';
+import { car, sweeper, walker } from '../examples';
+import type { Blueprint, Placed } from './blueprint';
+import type { Vec } from './grid';
+import { spin, turns } from './grid';
+import { parts } from './parts';
+import type { Position } from './power';
+import { loadPhysics, World } from './world';
+
+beforeAll(loadPhysics);
+
+const [LEFT, RIGHT] = [2, 3];
+
+/** Runs a machine with its levers held, and hands it over at the end. */
+function run<T>(b: Blueprint, seconds: number, levers: Record<number, Position>, look: (w: World) => T): T {
+  const w = new World(b);
+  while (w.seconds < seconds) w.step((i) => levers[i] ?? 0);
+  const seen = look(w);
+  w.free();
+  return seen;
+}
+const machine = (list: Placed[], cables: [number, number][] = []): Blueprint => ({ v: 3, parts: list, cables });
+const heading = (w: World): Vec => spin(w.poseOf(0).turn, [1, 0, 0]);
+const at = (x: Vec, y: Vec): number => turns.findIndex((t) => t.x.join() === x.join() && t.y.join() === y.join());
+
+it('stands still with its levers off', () => {
+  run(car, 4, {}, (w) => {
+    expect(Math.hypot(w.middle(0)[0] + 3.4, w.middle(0)[2])).toBeLessThan(0.03);
+    expect(w.middle(0)[1]).toBeCloseTo(0.3, 1);
+  });
+});
+
+it('drives where its wheels push it, though nothing here says what a wheel is for', () => {
+  run(car, 5, { [LEFT]: 1, [RIGHT]: 1 }, (w) => {
+    expect(w.middle(0)[0]).toBeGreaterThan(8);
+    expect(Math.abs(w.middle(0)[2])).toBeLessThan(0.5);
+  });
+  run(car, 1, { [LEFT]: -1, [RIGHT]: -1 }, (w) => expect(w.middle(0)[0]).toBeLessThan(-4));
+});
+
+it('turns on the spot when its sides push against each other', () => {
+  run(car, 0.6, { [LEFT]: 1, [RIGHT]: -1 }, (w) => {
+    expect(heading(w)[0]).toBeLessThan(0.8);
+    expect(Math.hypot(w.middle(0)[0] + 3.4, w.middle(0)[2])).toBeLessThan(0.4);
+  });
+});
+
+it('climbs the hill', () => {
+  run(car, 14, { [LEFT]: 1, [RIGHT]: 1 }, (w) => expect(w.middle(0)[1]).toBeGreaterThan(3));
+});
+
+it('walks on legs', () => {
+  run(walker, 8, { [LEFT]: 1, [RIGHT]: 1 }, (w) => expect(w.middle(0)[0]).toBeGreaterThan(0));
+});
+
+it('swings an arm without going anywhere', () => {
+  run(sweeper, 2, { 15: 1 }, (w) => {
+    expect(Math.abs(w.speeds[13]!)).toBeGreaterThan(2);
+    expect(Math.hypot(w.middle(0)[0] + 3.4, w.middle(0)[2])).toBeLessThan(0.5);
+  });
+});
+
+it('gives the same result every time', () => {
+  const end = (): string => run(sweeper, 3, { [LEFT]: 1, [RIGHT]: -1, 15: 1 }, (w) => JSON.stringify(sweeper.parts.map((_, i) => w.poseOf(i))));
+  expect(end()).toBe(end());
+});
+
+const battery: Placed = { kind: 'battery', at: [2, 0, 0], turn: 0 };
+const motor = (change: Partial<Placed> = {}): Placed => ({ kind: 'motor', at: [0, 1, 0], turn: 0, gear: 'middle', reversed: false, ...change });
+
+it('turns the other way with its cores swapped, a lever pushed back, or the motor reversed', () => {
+  const speed = (reversed: boolean, lever: Position): number =>
+    run(machine([{ kind: 'plate', at: [0, 0, 0], turn: 0 }, motor({ reversed }), { kind: 'block', at: [0, 2, 0], turn: 0 }, { ...battery, at: [-2, 1, 1] }, { kind: 'lever', at: [2, 1, 0], turn: 0 }], [[3, 4], [4, 1]]), 1, { 4: lever }, (w) => w.speeds[1]!);
+  expect(speed(false, 1)).toBeGreaterThan(5);
+  expect(speed(false, -1)).toBeCloseTo(-speed(false, 1), 1);
+  expect(speed(true, 1)).toBeCloseTo(-speed(false, 1), 1);
+});
+
+it('is slower and stronger in a stronger gear', () => {
+  const spun = (gear: 'fast' | 'strong'): number =>
+    run(machine([{ kind: 'plate', at: [0, 0, 0], turn: 0 }, motor({ gear }), { kind: 'block', at: [0, 2, 0], turn: 0 }, { ...battery, at: [-2, 1, 1] }], [[1, 3]]), 2, {}, (w) => w.speeds[1]!);
+  expect(spun('fast')).toBeGreaterThan(spun('strong') * 3);
+  // A plate at the end of a long arm is more than the fast one can lift.
+  const lifted = (gear: 'fast' | 'strong'): number => {
+    const side = at([1, 0, 0], [0, 0, 1]);
+    const base = [0, 1, 2, 3, 4].map((y): Placed => ({ kind: 'plate', at: [0, y, 0], turn: 0 }));
+    const arm: Placed[] = [{ kind: 'battery', at: [-2, 5, 0], turn: 0 }, motor({ at: [0, 5, 1], turn: side, gear }), { kind: 'beam', at: [2, 5, 2], turn: 0 }, { kind: 'plate', at: [7, 5, 2], turn: 0 }];
+    return run(machine([...base, ...arm], [[5, 6]]), 1, {}, (w) => w.middle(8)[1]);
+  };
+  expect(lifted('strong')).toBeGreaterThan(lifted('fast') + 0.1);
+});
+
+it('burns out a motor whose load is fixed to its own casing, and not one with nothing to turn', () => {
+  // The block on the shaft is also held by the column beside it.
+  const column: Placed[] = [{ kind: 'plate', at: [0, 0, 0], turn: 0 }, { kind: 'block', at: [1, 1, 0], turn: 0 }, { kind: 'block', at: [1, 2, 0], turn: 0 }, { kind: 'block', at: [0, 2, 0], turn: 0 }];
+  run(machine([...column, motor(), { ...battery, at: [-2, 1, 1] }], [[4, 5]]), 40, {}, (w) => {
+    expect(w.locked.has(4)).toBe(true);
+    expect(w.burnt.has(4)).toBe(true);
+    expect(w.amps[4]).toBe(0);
+  });
+  run(machine([{ kind: 'plate', at: [0, 0, 0], turn: 0 }, motor(), { ...battery, at: [-2, 1, 1] }], [[1, 2]]), 40, {}, (w) => {
+    expect(w.idle.has(1)).toBe(true);
+    expect(w.temps[1]).toBeLessThan(30);
+  });
+});
+
+it('runs the battery down by what the motors draw', () => {
+  run(car, 6, { [LEFT]: 1, [RIGHT]: 1 }, (w) => {
+    expect(w.charge[1]).toBeLessThan(1);
+    expect(w.charge[1]).toBeGreaterThan(0.8);
+  });
+  run(car, 2, {}, (w) => expect(w.charge[1]).toBeCloseTo(1, 4));
+});
+
+it('pulls a cable out when its ends part, and cuts what it fed', () => {
+  // The battery lies loose beside the car, which drives off without it.
+  const loose = machine([car.parts[0]!, { kind: 'battery', at: [-6, 0, 0], turn: 0 }, ...car.parts.slice(2)], car.cables.map(([a, b]) => [a, b]));
+  run(loose, 6, { [LEFT]: 1, [RIGHT]: 1 }, (w) => {
+    expect(w.unplugged.size).toBeGreaterThan(0);
+    expect(w.amps[4]).toBe(0);
+  });
+});
+
+it('lets what nothing holds fall, and weighs a part once', () => {
+  run(machine([{ kind: 'block', at: [0, 0, 0], turn: 0 }, { kind: 'block', at: [4, 5, 0], turn: 0 }]), 2, {}, (w) => expect(w.middle(1)[1]).toBeCloseTo(0.1, 1));
+  expect(parts.plate.mass).toBeGreaterThan(parts.block.mass);
+});

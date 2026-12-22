@@ -1,0 +1,225 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Vec } from '../sim/grid';
+import { add, directions, key } from '../sim/grid';
+import type { Kind } from '../sim/parts';
+import { CELL, parts, WHEEL_RADIUS } from '../sim/parts';
+import { mesh, paint, palette } from './shapes';
+
+/** One part as drawn, around its own [0, 0, 0]. */
+export interface Brick {
+  root: THREE.Group;
+  /** A motor's copper, which shows its heat. */
+  copper: THREE.MeshStandardMaterial | null;
+  shaft: THREE.Object3D | null;
+  /** A lever's stick. */
+  stick: THREE.Object3D | null;
+}
+
+const HALF = CELL / 2;
+const up = new THREE.Vector3(0, 1, 0);
+
+// Shared by every part and kept for good.
+const paints = {
+  frame: paint(palette.yellow, 0.1, 0.45),
+  hole: paint(0x3b2f12, 0.2, 0.8),
+  dark: paint(0x20211f, 0.2, 0.8),
+  steel: paint(0xb9bfbb, 0.65, 0.35),
+  casing: paint(0x8f9894, 0.4, 0.5),
+  green: paint(0x2f7a55, 0, 0.5),
+  rubber: paint(palette.rubber, 0, 0.95),
+  knob: paint(0xc9321f, 0, 0.35),
+};
+
+const tile = (inset = 0.003): THREE.BufferGeometry => new RoundedBoxGeometry(CELL - inset, CELL - inset, CELL - inset, 2, 0.014);
+
+/** One rounded cube per cell, with a bolt hole in every outside face. */
+function cubes(cells: readonly Vec[]): { body: THREE.BufferGeometry; holes: THREE.BufferGeometry } {
+  const taken = new Set(cells.map(key));
+  const body: THREE.BufferGeometry[] = [];
+  const holes: THREE.BufferGeometry[] = [];
+  for (const cell of cells) {
+    const [x, y, z] = cell.map((n) => n * CELL) as [number, number, number];
+    body.push(tile().translate(x, y, z));
+    for (const out of directions) {
+      if (taken.has(key(add(cell, out)))) continue;
+      const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...out));
+      holes.push(new THREE.CircleGeometry(0.042, 20).applyQuaternion(turn).translate(x + out[0] * HALF, y + out[1] * HALF, z + out[2] * HALF).toNonIndexed());
+    }
+  }
+  return { body: mergeGeometries(body), holes: mergeGeometries(holes) };
+}
+
+function tyre(): THREE.BufferGeometry {
+  const width = CELL * 0.86;
+  const lugs = 18;
+  const pieces: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(WHEEL_RADIUS - 0.022, WHEEL_RADIUS - 0.022, width * 0.94, 36).toNonIndexed()];
+  for (let i = 0; i < lugs; i++) {
+    for (const side of [-1, 1]) {
+      const a = ((i + (side > 0 ? 0.5 : 0)) / lugs) * Math.PI * 2;
+      pieces.push(new THREE.BoxGeometry(0.04, width * 0.5, 0.055).toNonIndexed().translate(WHEEL_RADIUS - 0.022, side * width * 0.25, 0).rotateY(a));
+    }
+  }
+  return mergeGeometries(pieces);
+}
+
+function rim(): { body: THREE.BufferGeometry; holes: THREE.BufferGeometry } {
+  const width = CELL * 0.9;
+  const holes = [new THREE.CylinderGeometry(0.036, 0.036, width + 0.006, 16).toNonIndexed()];
+  // Bolts, so that a turning wheel can be seen to turn.
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    holes.push(new THREE.CylinderGeometry(0.016, 0.016, width + 0.006, 10).toNonIndexed().translate(Math.cos(a) * 0.1, 0, Math.sin(a) * 0.1));
+  }
+  return { body: new THREE.CylinderGeometry(WHEEL_RADIUS * 0.55, WHEEL_RADIUS * 0.55, width, 28), holes: mergeGeometries(holes) };
+}
+
+const made = new Map<string, THREE.BufferGeometry>();
+function once(name: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = made.get(name);
+  if (!g) made.set(name, (g = make()));
+  return g;
+}
+
+/** The steel face something turns on, and its shaft. */
+function spindle(): THREE.Object3D {
+  const shaft = new THREE.Group();
+  shaft.add(mesh(once('shaft', () => new THREE.CylinderGeometry(0.032, 0.032, 0.09, 16)), paints.steel, 0, HALF + 0.005, 0));
+  // Flat on one side, so it can be seen to turn.
+  shaft.add(mesh(once('key', () => new THREE.BoxGeometry(0.075, 0.03, 0.018)), paints.dark, 0, HALF + 0.03, 0));
+  return shaft;
+}
+
+export function brick(kind: Kind): Brick {
+  const root = new THREE.Group();
+  const none = { root, copper: null, shaft: null, stick: null };
+  const { cells } = parts[kind];
+  const body = once(`${kind} body`, () => (kind === 'wheel' ? rim().body : cubes(cells).body));
+  const holes = once(`${kind} holes`, () => (kind === 'wheel' ? rim().holes : cubes(cells).holes));
+  switch (kind) {
+    case 'block':
+    case 'beam':
+    case 'plate':
+      root.add(mesh(body, paints.frame), mesh(holes, paints.hole));
+      return none;
+    case 'wheel':
+      root.add(mesh(once('tyre', tyre), paints.rubber), mesh(body, paints.frame), mesh(holes, paints.dark));
+      return none;
+    case 'battery':
+      root.add(mesh(body, paints.green), mesh(holes, paints.dark));
+      for (const [x, metal] of [[0, paints.knob], [1, paints.dark]] as const) {
+        root.add(mesh(once('terminal', () => new THREE.CylinderGeometry(0.026, 0.03, 0.03, 14)), metal, x * CELL + (x ? 0.05 : -0.05), HALF, -0.06));
+      }
+      return none;
+    case 'axle': {
+      const shaft = spindle();
+      root.add(mesh(body, paints.casing), mesh(holes, paints.dark), shaft);
+      return { ...none, shaft };
+    }
+    case 'motor': {
+      const shaft = spindle();
+      const copper = paint(palette.copper, 0.5, 0.42);
+      root.add(mesh(body, copper), mesh(holes, paints.dark), shaft);
+      root.add(mesh(once('faceplate', () => new RoundedBoxGeometry(CELL - 0.012, 0.05, CELL - 0.012, 2, 0.01)), paints.steel, 0, HALF - 0.023, 0));
+      return { ...none, copper, shaft };
+    }
+    case 'lever': {
+      const stick = new THREE.Group();
+      stick.position.y = HALF - 0.02;
+      stick.add(mesh(once('stick', () => new THREE.CylinderGeometry(0.012, 0.012, 0.14, 10)), paints.steel, 0, 0.07, 0));
+      stick.add(mesh(once('knob', () => new THREE.SphereGeometry(0.038, 18, 14)), paints.knob, 0, 0.15, 0));
+      root.add(mesh(body, paints.casing), mesh(holes, paints.dark), stick);
+      return { ...none, stick };
+    }
+  }
+}
+
+/** A see-through copy to show where a part would go. */
+export function ghost(kind: Kind): THREE.Group {
+  const { root } = brick(kind);
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const m = (o.material as THREE.MeshStandardMaterial).clone();
+    m.transparent = true;
+    m.opacity = 0.62;
+    m.emissive.setHex(0xffffff);
+    m.emissiveIntensity = 0.16;
+    o.material = m;
+    o.castShadow = false;
+  });
+  return root;
+}
+
+const cableMaterial = paint(0x1b1c1b, 0.1, 0.7);
+const plug = new THREE.CylinderGeometry(0.026, 0.03, 0.05, 12);
+
+/** A cable between two sockets, hanging a little. */
+export class Cable {
+  readonly root = new THREE.Group();
+  private readonly line = mesh(new THREE.BufferGeometry(), cableMaterial);
+  private readonly ends = [mesh(plug, cableMaterial), mesh(plug, cableMaterial)] as const;
+
+  constructor() {
+    this.root.add(this.line, ...this.ends);
+  }
+
+  /** Each end is where it plugs in and the way that socket faces. */
+  lay(a: THREE.Vector3, aOut: THREE.Vector3, b: THREE.Vector3, bOut: THREE.Vector3): void {
+    const reach = 0.1 + a.distanceTo(b) * 0.35;
+    const from = a.clone().addScaledVector(aOut, reach);
+    const to = b.clone().addScaledVector(bOut, reach);
+    from.y -= 0.04;
+    to.y -= 0.04;
+    this.line.geometry.dispose();
+    this.line.geometry = new THREE.TubeGeometry(new THREE.CubicBezierCurve3(a, from, to, b), 18, 0.015, 7);
+    this.ends[0].position.copy(a);
+    this.ends[1].position.copy(b);
+    this.ends[0].quaternion.setFromUnitVectors(up, aOut);
+    this.ends[1].quaternion.setFromUnitVectors(up, bOut);
+  }
+
+  dispose(): void {
+    this.line.geometry.dispose();
+  }
+}
+
+/** A picture of each part for the shelf, taken once with the page's own renderer. */
+export function portraits(renderer: THREE.WebGLRenderer, all: readonly Kind[]): Record<Kind, string> {
+  const size = 176;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext('2d')!;
+  const scene = new THREE.Scene();
+  const sun = new THREE.DirectionalLight(0xfff4de, 3.2);
+  sun.position.set(2, 4, 3);
+  scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x9fae9f, 2.1));
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+  camera.position.set(1.6, 1.5, 2.6);
+  const before = { size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio() };
+  renderer.setPixelRatio(1);
+  renderer.setSize(size, size, false);
+  renderer.setClearColor(0, 0);
+  const taken = all.map((kind): [Kind, string] => {
+    const { root, copper } = brick(kind);
+    // Standing the way it would on a machine.
+    if (kind === 'wheel' || kind === 'motor' || kind === 'axle') root.rotation.set(Math.PI / 2, 0, kind === 'wheel' ? 0 : -0.9);
+    scene.add(root);
+    const bounds = new THREE.Box3().setFromObject(root);
+    const middle = bounds.getCenter(new THREE.Vector3());
+    const half = { block: 0.17, axle: 0.17, motor: 0.17, lever: 0.21, battery: 0.21, wheel: 0.33, beam: 0.46, plate: 0.5 }[kind];
+    Object.assign(camera, { left: -half, right: half, top: half, bottom: -half });
+    camera.updateProjectionMatrix();
+    camera.lookAt(0, 0, 0);
+    root.position.sub(middle);
+    renderer.render(scene, camera);
+    c.clearRect(0, 0, size, size);
+    c.drawImage(renderer.domElement, 0, 0, size, size);
+    scene.remove(root);
+    copper?.dispose();
+    return [kind, canvas.toDataURL()];
+  });
+  renderer.setPixelRatio(before.ratio);
+  renderer.setSize(before.size.x, before.size.y, false);
+  return Object.fromEntries(taken) as Record<Kind, string>;
+}

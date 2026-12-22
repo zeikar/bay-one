@@ -15,7 +15,7 @@ npm run build      # typecheck, then vite build
 
 **Play first.** Every change ends with something the user can play in a few minutes, and their reaction decides what comes next. Pushing `main` deploys to https://zeikar.dev/bay-one/ (`.github/workflows/deploy.yml`).
 
-**Build the garage, not an engine.** No plugin systems, ECS or editors. Flag anything on `VISION.md`'s "Not yet" list before building it.
+**General rules, few parts.** The simulation knows parts, faces and cables, and no machine: a new ability is a new part or a rule every part follows, never a special case for one machine. No plugin systems or ECS. Flag anything on `VISION.md`'s "Not yet" list before building it.
 
 ## Architecture
 
@@ -24,12 +24,14 @@ view, ui → sim
 ui → i18n → sim
 ```
 
-- `src/sim/` imports nothing but itself and Rapier, and uses no clock and no randomness (`src/architecture.test.ts` checks both). It advances in fixed steps of `DT`.
-- `parts.ts` holds numbers only. Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
-- `layout.ts` decides where a part can stand; the board, shared links and the simulation all go by it. Its floor and roof match the frame drawn in `src/view/carModel.ts`, so move both together.
-- `car.ts` turns a blueprint into the numbers a run needs. A motor turns the axle it is nearer to, and a heatsink cools only the motors it touches.
+- `src/sim/` imports nothing but itself and Rapier, uses no clock and no randomness, and names no machine (`src/architecture.test.ts` checks all three). It advances in fixed steps of `DT`.
+- `parts.ts` is the catalogue: the cells a part fills and what each face does (`solid` holds fast, `turning` lets the other side spin, `blank` holds nothing). A part's own `+y` is its spindle or its axle.
+- `build.ts` decides what holds what and where a part may go. `world.ts` makes one rigid body of everything held fast, and a joint only where a face turns, so big machines stay steady.
+- `power.ts` follows cables from the batteries outwards. A cable has two cores, so one is a whole circuit; a lever passes it on, swaps the cores, or joins the motor's own two, which brakes it.
+- A motor's push is eased by how much it would change the speed that made it (`power` in `world.ts`). Without that, a light wheel on a strong gear blows up.
+- Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
 - A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes.
 
 ## Balance
 
-Changing a number in `parts.ts`, `car.ts` or `hill.ts` changes who gets up the hill. `run.test.ts` holds what must stay true: the first car burns out well up the road, no single part swapped or added wins, and an overweight car never gets past the bridge. Sweep with a throwaway test that loops over the catalogue, and don't commit it.
+There is no winning, so numbers in `parts.ts` only have to feel right. `world.test.ts` holds what must stay true: the example machines drive, turn, climb, walk and swing, a motor that can't turn burns out, and one with nothing to turn doesn't.
