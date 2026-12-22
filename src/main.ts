@@ -79,6 +79,7 @@ async function open(): Promise<void> {
     owed = 0;
     slip.replaceChildren();
     lastFocus = document.activeElement;
+    canvas.blur();
     // Hidden rather than removed, which would scroll the board back to its start.
     board.root.inert = true;
     ui.append(dash.root);

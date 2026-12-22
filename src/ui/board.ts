@@ -283,6 +283,8 @@ export class Board {
       });
       return hit[0] ?? null;
     };
+    // Focus is for the keyboard: a click would leave the ring around the window once a key is pressed.
+    this.canvas.addEventListener('mousedown', (e) => e.preventDefault());
     this.canvas.addEventListener('pointerdown', (e) => {
       if (this.root.inert || this.drag || e.button !== 0) return;
       const p = under(e);
