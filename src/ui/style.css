@@ -72,6 +72,12 @@ button {
 
 /* The board */
 
+.languages {
+  position: fixed;
+  top: max(1.25rem, env(safe-area-inset-top));
+  right: 1.25rem;
+}
+
 .board {
   position: fixed;
   inset: auto 0 0;

@@ -1,7 +1,7 @@
 import type { Run } from '../sim/run';
 import { AIR_TEMP } from '../sim/car';
 import { el } from './dom';
-import { text } from './strings';
+import { metres, percent, text } from '../i18n';
 
 /** The gauges and the pedal, while the car is out. */
 export class Dash {
@@ -18,10 +18,10 @@ export class Dash {
 
   show(run: Run): void {
     const { maxTemp } = run.car.motor;
-    this.road.textContent = text.metres(run.best);
+    this.road.textContent = metres(run.best);
     const heat = (run.temp - AIR_TEMP) / (maxTemp - AIR_TEMP);
     this.temp.set(heat, text.degrees(run.temp), heat > 0.75);
-    this.charge.set(run.charge, text.percent(run.charge), run.charge < 0.2);
+    this.charge.set(run.charge, percent(run.charge), run.charge < 0.2);
   }
 }
 

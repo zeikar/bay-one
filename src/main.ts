@@ -2,6 +2,7 @@ import '@fontsource/do-hyeon';
 import '@fontsource/ibm-plex-sans-kr/400.css';
 import '@fontsource/ibm-plex-sans-kr/600.css';
 import './ui/style.css';
+import { language, text } from './i18n';
 import { firstCar, parseBlueprint } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
 import { motors } from './sim/parts';
@@ -9,7 +10,6 @@ import { DT, loadPhysics, Run } from './sim/run';
 import { Board } from './ui/board';
 import { Dash } from './ui/dash';
 import { el } from './ui/dom';
-import { text } from './ui/strings';
 import { repairTag } from './ui/tag';
 import { Stage } from './view/stage';
 
@@ -35,6 +35,7 @@ function openStage(): Stage | null {
 }
 
 async function open(): Promise<void> {
+  document.documentElement.lang = language;
   // The road signs are drawn once, so their font has to be here first.
   await Promise.all([loadPhysics(), document.fonts.load('92px "Do Hyeon"', '0123456789m')]);
   const stage = openStage();

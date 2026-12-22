@@ -2,7 +2,7 @@ import type { Forces } from '../sim/car';
 import type { Report } from '../sim/run';
 import { AIR_TEMP } from '../sim/car';
 import { el, svg } from './dom';
-import { text, verdict } from './strings';
+import { metres, newtons, text } from '../i18n';
 
 function tempChart(r: Report, maxTemp: number): SVGSVGElement {
   const w = 260;
@@ -14,7 +14,7 @@ function tempChart(r: Report, maxTemp: number): SVGSVGElement {
   // Only up to where it gave: after that the car is rolling back.
   const until = r.trace.findIndex((s) => s.temp >= maxTemp);
   const line = (until < 0 ? r.trace : r.trace.slice(0, until + 1)).map((s) => `${(((s.road - x0) / (x1 - x0)) * w).toFixed(1)},${y(s.temp).toFixed(1)}`).join(' ');
-  return svg(w, h + 18, `<path class="limit" d="M0 ${top}H${w}"/><text class="hot" x="0" y="12">${text.limit(maxTemp)}</text><polyline class="trace" points="${line}"/><text x="0" y="${h + 16}">${text.fromGarage}</text><text x="${w}" y="${h + 16}" text-anchor="end">${text.metres(r.road)}</text>`);
+  return svg(w, h + 18, `<path class="limit" d="M0 ${top}H${w}"/><text class="hot" x="0" y="12">${text.limit(maxTemp)}</text><polyline class="trace" points="${line}"/><text x="0" y="${h + 16}">${text.fromGarage}</text><text x="${w}" y="${h + 16}" text-anchor="end">${metres(r.road)}</text>`);
 }
 
 function forceBars(f: Forces): HTMLElement {
@@ -22,14 +22,14 @@ function forceBars(f: Forces): HTMLElement {
   const row = (key: keyof Forces): Node[] => {
     const bar = el('span', { className: `bar ${key}${f[key] < f.needed ? ' short' : ''}` });
     bar.style.width = `${(f[key] / most) * 100}%`;
-    return [el('dt', {}, text.forces[key]), el('dd', {}, el('span', { className: 'rail' }, bar), text.newtons(f[key]))];
+    return [el('dt', {}, text.forces[key]), el('dd', {}, el('span', { className: 'rail' }, bar), newtons(f[key]))];
   };
   return el('dl', { className: 'forces' }, ...row('needed'), ...row('motor'), ...row('grip'));
 }
 
 /** The repair tag tied to the car: what gave, where, and the evidence. */
 export function repairTag(r: Report, maxTemp: number): HTMLElement {
-  const { title, why } = verdict(r);
+  const { title, why } = text.verdict(r);
   const tag = el('section', { className: 'tag' }, el('h1', {}, title), el('p', {}, why));
   tag.setAttribute('role', 'status');
   if (r.outcome === 'burnt') tag.append(tempChart(r, maxTemp));

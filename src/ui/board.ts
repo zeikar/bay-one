@@ -4,7 +4,7 @@ import { bridge } from '../sim/hill';
 import { gear } from '../sim/parts';
 import { art, draw } from './art';
 import { el } from './dom';
-import { spec, text } from './strings';
+import { others, switchTo, text } from '../i18n';
 
 type Choice = keyof typeof art;
 
@@ -29,7 +29,12 @@ export class Board {
       this.partGroup('wheels'),
       this.partGroup('heatsink'),
     );
-    this.root.append(el('div', { className: 'above' }, this.weight, this.start), groups);
+    const languages = others.map(({ id, name }) => {
+      const button = el('button', { className: 'plain', type: 'button', lang: id }, name);
+      button.addEventListener('click', () => switchTo(id));
+      return button;
+    });
+    this.root.append(el('div', { className: 'languages' }, ...languages), el('div', { className: 'above' }, this.weight, this.start), groups);
     this.refresh();
   }
 
@@ -46,9 +51,9 @@ export class Board {
     this.weight.classList.toggle('over', totalMass > bridge.maxMass);
   }
 
-  private specLine(part: keyof typeof spec): HTMLElement {
+  private specLine(part: keyof typeof text.spec): HTMLElement {
     const line = el('p', { className: 'spec' });
-    this.specs.push([line, spec[part]]);
+    this.specs.push([line, text.spec[part]]);
     return line;
   }
 
@@ -78,7 +83,7 @@ export class Board {
     const slider = el('input', { type: 'range', min: `${gear.min}`, max: `${gear.max}`, step: `${gear.step}` });
     slider.value = `${this.blueprint.gear}`;
     slider.setAttribute('aria-label', text.parts.gear);
-    const describe = (): void => slider.setAttribute('aria-valuetext', spec.gear(this.blueprint));
+    const describe = (): void => slider.setAttribute('aria-valuetext', text.spec.gear(this.blueprint));
     slider.addEventListener('input', () => {
       this.set({ gear: slider.valueAsNumber });
       describe();

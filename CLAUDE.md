@@ -21,10 +21,11 @@ npm run build      # typecheck, then vite build
 
 ```text
 view, ui → sim
+ui → i18n → sim
 ```
 
 - `src/sim/` imports nothing but itself and Rapier, and uses no clock and no randomness (`src/architecture.test.ts` checks both). It advances in fixed steps of `DT`.
-- `parts.ts` holds numbers only. Every word a player reads is in `src/ui/strings.ts`.
+- `parts.ts` holds numbers only. Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
 - `car.ts` turns a blueprint into the numbers a run needs. The drawn parts in `src/view/carModel.ts` sit where `car.ts` puts their weight, so move both together.
 - A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes.
 
