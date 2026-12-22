@@ -151,12 +151,13 @@ it('turns the same whichever of two ends was put on first', () => {
   expect(speed([...facing].reverse())).toBeCloseTo(speed(facing), 3);
 });
 
-it('leaves free wheels where they stand', () => {
+it.each([1, 10])('leaves free wheels where they stand under %i layers of plates', (layers) => {
   const side = (z: number): Placed[] => [-2, 2].flatMap((x): Placed[] => {
     const turn = at([1, 0, 0], [0, 0, z]);
     return [{ kind: 'axle', at: [x, 1, z * 2], turn }, { kind: 'wheel', at: [x, 1, z * 3], turn }];
   });
-  run(machine([{ ...base, at: [0, 1, 0] }, ...side(1), ...side(-1)]), 20, {}, (w) => expect(Math.abs(w.middle(0)[0] + 3.4)).toBeLessThan(0.1));
+  const load = Array.from({ length: layers }, (_, i): Placed[] => [{ ...base, at: [0, 1 + i, 0] }, ...(i > 0 ? [-5, 5].map((x): Placed => ({ ...base, at: [x, 1 + i, 0] })) : [])]).flat();
+  run(machine([...load, ...side(1), ...side(-1)]), 20, {}, (w) => expect(Math.abs(w.middle(0)[0] + 3.4)).toBeLessThan(0.1));
 });
 
 it('says when something fell off the edge', () => {

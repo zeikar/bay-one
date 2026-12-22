@@ -27,8 +27,9 @@ const LOST = -25;
 /** Newton metres for each radian a second: enough to stop anything that a limited force can stop. */
 const FIRM = 1e5;
 const UNLIMITED = 1e9;
-/** Newton metres that rubbing takes on a shaft no motor turns. */
+/** Newton metres that rubbing takes on a shaft no motor turns: at least this, and more for each kilogram of the machine. */
 const BEARING = 0.5;
+const BEARING_PER_KG = 0.01;
 /** And how much rolling slows wheels on no shaft at all, in radians a second, each second. */
 const ROLLING = 1;
 /** Seconds a motor with nothing on its shaft takes to get to speed. */
@@ -156,6 +157,7 @@ export class World {
     });
     this.bodies = [...bodies.values()];
 
+    const weight = all.reduce((sum, p) => sum + parts[p.kind].mass, 0);
     for (const { a, b, cell, out, turners } of joined) {
       if (turners.length === 0) continue;
       const motors = turners.filter((i) => all[i]!.kind === 'motor');
@@ -168,7 +170,7 @@ export class World {
       const joint = world.createImpulseJoint(RAPIER.JointData.revolute(anchor, anchor, vec(out)), from, to, true) as RAPIER.RevoluteImpulseJoint;
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased);
       // Bearings rub a little. Without that, a free wheel creeps off by itself on level ground.
-      joint.setMotorMaxForce(BEARING);
+      joint.setMotorMaxForce(Math.max(BEARING, BEARING_PER_KG * weight));
       joint.configureMotorVelocity(0, FIRM);
       this.shafts.push({ motors, joint, from, to, axis: out });
     }
