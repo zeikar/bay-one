@@ -14,6 +14,8 @@ export interface Strings {
   howTo: string;
   /** With a part in hand. */
   putOn: string;
+  turnKey: string;
+  slideKey: string;
   cantHold: string;
   onlyWay: string;
   full: string;

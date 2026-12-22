@@ -51,6 +51,11 @@ async function open(): Promise<void> {
   let owed = 0;
   let lastFocus: Element | null = null;
   let saving = 0;
+  const save = (): void => {
+    clearTimeout(saving);
+    saving = 0;
+    history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(blueprint))}`);
+  };
 
   stage.showBuild(blueprint);
   const drive = new Drive();
@@ -58,10 +63,10 @@ async function open(): Promise<void> {
     blueprint = b;
     // Not on every change: Safari refuses more than ten a second.
     clearTimeout(saving);
-    saving = setTimeout(() => history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(b))}`), 200);
+    saving = setTimeout(save, 200);
     stage.showBuild(b);
     bench.start.disabled = b.parts.length === 0;
-  });
+  }, () => saving && save());
   bench.start.disabled = blueprint.parts.length === 0;
   ui.append(bench.root);
   if (location.hash.length > 1 && !fromAddress()) bench.say(text.badBlueprint);

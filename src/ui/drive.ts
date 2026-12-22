@@ -160,10 +160,13 @@ export class Drive {
       // A click leaves the focus where it was, so Enter still brings the machine back.
       b.addEventListener('mousedown', (e) => e.preventDefault());
       // Enter, or a screen reader, has nothing to hold: once to push, once more to let go.
+      b.addEventListener('keydown', (e) => e.key === 'Enter' && e.repeat && e.preventDefault());
       b.addEventListener('click', (e) => {
         if (e.detail !== 0) return;
-        if (this.held.get(pair)?.includes(way)) this.release(pair, way);
-        else this.press(pair, way);
+        const held = this.held.get(pair)?.includes(way);
+        if (!held) this.press(pair, way);
+        // A lever that stays needs no holding.
+        if (held || !this.blueprint?.parts.some((p) => p.kind === 'lever' && p.keys === pair && !p.stays)) this.release(pair, way);
       });
       this.buttons.set(`${pair} ${way}`, b);
       return b;

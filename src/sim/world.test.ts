@@ -167,3 +167,30 @@ it('says when something fell off the edge', () => {
   expect(w.lost).toBe(true);
   w.free();
 });
+
+it('leaves a wheel on no shaft where it stands', () => {
+  run(machine([{ kind: 'wheel', at: [0, 1, 0], turn: at([1, 0, 0], [0, 0, 1]) }]), 20, {}, (w) => expect(Math.abs(w.middle(0)[0] + 3.4)).toBeLessThan(0.1));
+});
+
+it('keeps a heavy machine on the ground', () => {
+  // Eight layers of plates with a wheel at each corner, over 400 kg.
+  const layers = [3, 4, 5, 6, 7, 8, 9, 10].flatMap((y) => [-5, 0, 5].map((x): Placed => ({ kind: 'plate', at: [x, y, 0], turn: 0 })));
+  const list: Placed[] = [...layers, { ...battery, at: [0, 11, 0] }];
+  const feed = layers.length;
+  const cables: [number, number][] = [];
+  for (const x of [-6, 6]) for (const z of [-1, 1]) {
+    const turn = at([1, 0, 0], [0, 0, z]);
+    cables.push([feed, list.length]);
+    list.push(motor({ at: [x, 3, z * 2], turn, gear: 'strong', reversed: z > 0 }), { kind: 'wheel', at: [x, 3, z * 3], turn });
+  }
+  const w = new World(machine(list, cables));
+  const start = w.middle(0)[1];
+  let highest = start;
+  while (w.seconds < 6) {
+    w.step(() => 0);
+    highest = Math.max(highest, w.middle(0)[1]);
+  }
+  expect(w.middle(0)[0]).toBeGreaterThan(0);
+  expect(highest - start).toBeLessThan(0.02);
+  w.free();
+});

@@ -27,6 +27,10 @@ const LOST = -25;
 /** Newton metres for each radian a second: enough to stop anything that a limited force can stop. */
 const FIRM = 1e5;
 const UNLIMITED = 1e9;
+/** Newton metres that rubbing takes on a shaft no motor turns. */
+const BEARING = 0.5;
+/** And how much rolling slows wheels on no shaft at all, in radians a second, each second. */
+const ROLLING = 1;
 /** Seconds a motor with nothing on its shaft takes to get to speed. */
 const SPIN_UP = 0.1;
 
@@ -47,19 +51,13 @@ interface Shaft {
   axis: Vec;
 }
 
-const FLATS = 48;
 const vec = (v: Vec): { x: number; y: number; z: number } => ({ x: v[0], y: v[1], z: v[2] });
 const tuple = (v: { x: number; y: number; z: number }): Vec => [v.x, v.y, v.z];
 
 function shapeFor(kind: Kind): RAPIER.ColliderDesc {
   if (kind === 'wheel') {
-    // Its rim must not touch the block beside it, nor its face the block behind it. A true cylinder
-    // creeps off by itself on level ground, so this one has flats to rest on, as short as a tyre's.
-    const [r, h, bevel] = [WHEEL_RADIUS - GAP, CELL / 2 - GAP, 0.03];
-    const rim = Array.from({ length: FLATS }, (_, i) => (2 * Math.PI * i) / FLATS).flatMap((a) =>
-      [[r, h - bevel], [r, bevel - h], [r - bevel, h], [r - bevel, -h]].flatMap(([out, y]) => [out! * Math.cos(a), y!, out! * Math.sin(a)]),
-    );
-    return RAPIER.ColliderDesc.convexHull(new Float32Array(rim))!;
+    // Its rim must not touch the block beside it, nor its face the block behind it.
+    return RAPIER.ColliderDesc.roundCylinder(CELL / 2 - GAP - 0.03, WHEEL_RADIUS - GAP - 0.03, 0.03);
   }
   const { cells } = parts[kind];
   const half = [0, 1, 2].map((i) => {
@@ -102,6 +100,8 @@ export class World {
   private readonly startOf: Pose[];
   private readonly shafts: Shaft[] = [];
   private readonly bodies: RAPIER.RigidBody[];
+  /** Wheels, and what is fixed to them, on no shaft. */
+  private readonly loose: RAPIER.RigidBody[];
   private readonly crates: RAPIER.RigidBody[];
   private readonly cableLength: number[];
   private network: Network = { feeds: [], braked: new Set() };
@@ -167,8 +167,13 @@ export class World {
       const [from, to] = [this.bodyOf[a]!, this.bodyOf[b]!];
       const joint = world.createImpulseJoint(RAPIER.JointData.revolute(anchor, anchor, vec(out)), from, to, true) as RAPIER.RevoluteImpulseJoint;
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased);
+      // Bearings rub a little. Without that, a free wheel creeps off by itself on level ground.
+      joint.setMotorMaxForce(BEARING);
+      joint.configureMotorVelocity(0, FIRM);
       this.shafts.push({ motors, joint, from, to, axis: out });
     }
+    const onShafts = new Set(this.shafts.flatMap((s) => [s.from.handle, s.to.handle]));
+    this.loose = this.bodies.filter((o) => !onShafts.has(o.handle) && all.some((p, i) => p.kind === 'wheel' && this.bodyOf[i] === o));
     const busy = new Set(this.shafts.flatMap((s) => s.motors));
     all.forEach((p, i) => p.kind === 'motor' && !busy.has(i) && !this.locked.has(i) && this.idle.add(i));
 
@@ -205,6 +210,10 @@ export class World {
     this.wire(position);
     this.push();
     this.world.step();
+    for (const body of this.loose) {
+      const turning = tuple(body.angvel());
+      body.setAngvel(vec(scale(turning, Math.max(0, 1 - (ROLLING * DT) / (Math.hypot(...turning) || 1)))), true);
+    }
     this.seconds += DT;
     this.meter();
     this.blueprint.cables.forEach((_, i) => {

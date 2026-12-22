@@ -11,6 +11,9 @@ import { el, isTap, svg } from './dom';
 
 type Hand = Kind | 'cable';
 
+/** Whether it can be held by more than one of its cells on the same side. */
+const slides = (kind: Kind): boolean => kind !== 'wheel' && parts[kind].cells.length > 1;
+
 /** A finger hides what it holds, so the part is held above it. */
 const FINGER_PIXELS = 56;
 
@@ -41,6 +44,8 @@ export class Bench {
     private readonly stage: Stage,
     private readonly canvas: HTMLCanvasElement,
     private readonly onChange: (b: Blueprint) => void,
+    /** Before the page reloads. */
+    private readonly onLeave: () => void,
   ) {
     this.note.setAttribute('role', 'status');
     const clear = el('button', { className: 'plain', type: 'button' }, text.clear);
@@ -60,7 +65,10 @@ export class Bench {
     });
     const languages = otherLanguages.map(({ id, name }) => {
       const b = el('button', { type: 'button', lang: id }, name);
-      b.addEventListener('click', () => switchTo(id));
+      b.addEventListener('click', () => {
+        this.onLeave();
+        switchTo(id);
+      });
       return b;
     });
     this.root.append(
@@ -229,7 +237,13 @@ export class Bench {
     for (const [k, b] of this.shelf) b.setAttribute('aria-pressed', String(k === hand));
     if (!keepSelected || hand) this.select(null);
     if (hand === 'cable') this.say(text.cableFrom);
-    else if (hand) this.say(`${text.part[hand]}. ${text.about[hand]} ${text.putOn}`);
+    else if (hand) this.say(this.introduce(hand));
+  }
+
+  private introduce(kind: Kind): string {
+    // A finger has no keys. It gets buttons once the part is on.
+    const keys = matchMedia('(hover: none)').matches ? [] : [text.turnKey, ...(slides(kind) ? [text.slideKey] : [])];
+    return [`${text.part[kind]}.`, text.about[kind], text.putOn, ...keys].join(' ');
   }
 
   /** The part as R and T have it, or null when nothing at that spot would hold it. */
@@ -246,7 +260,7 @@ export class Bench {
     if (spot) this.lastSpot = spot;
     const p = spot && this.fit(spot, this.hand, this.way, this.slide);
     this.stage.hold(p);
-    this.say(spot && !p ? text.cantHold : `${text.part[this.hand]}. ${text.about[this.hand]} ${text.putOn}`);
+    this.say(spot && !p ? text.cantHold : this.introduce(this.hand));
   }
 
   private putOn(): void {
@@ -398,7 +412,7 @@ export class Bench {
       nodes.push(choice(text.stays, [[text.stays, p.stays === true, { stays: !p.stays }]]));
     }
     nodes.push(button(text.turn, () => this.adjust('way')));
-    if (p.kind === 'beam' || p.kind === 'plate' || p.kind === 'battery') nodes.push(button(text.slide, () => this.adjust('slide')));
+    if (slides(p.kind)) nodes.push(button(text.slide, () => this.adjust('slide')));
     nodes.push(button(text.takeOff, () => this.takeOff()));
     return nodes;
   }
