@@ -36,3 +36,16 @@ ui → i18n → sim
 ## Balance
 
 There is no winning, so numbers in `parts.ts` only have to feel right. `world.test.ts` holds what must stay true: the example machines drive, turn, climb, walk and swing, a motor that can't turn burns out, and one with nothing to turn doesn't.
+
+## Checking in a browser
+
+- Wait for `.board`: `.bench` holds only fixed children, so it has no size and automation takes it for hidden.
+- On the live site, set `localStorage.ga_internal = '1'` before the page loads, or the visit counts in Analytics.
+- After a physics change, also run a machine of over 400 kg, one with free wheels, and one light part on a strong motor. Each of these has broken while the example car drove fine.
+
+## Known problems
+
+- A big machine makes a link of 16,000 characters or so, which some chat apps cut.
+- Parts that fall off the edge of the yard freeze one by one, so a machine ends up in pieces in the air.
+- A wheel fixed to a body that also has a shaft creeps slowly on level ground (`loose` in `world.ts` leaves such bodies out).
+- When a lever that stays and one that doesn't share a pair of keys, Enter on their pad gets out of step.

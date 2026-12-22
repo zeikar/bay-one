@@ -29,6 +29,10 @@ Eight and a cable: block, beam, plate, axle, wheel, motor, battery, lever.
 
 **Every part is a few numbers on the outside, and an inside that can be opened later.** The world only ever sees the outside. When a motor can be opened, a winding dial will produce those same numbers, and no machine will need to change.
 
+**What a player misses while building is the next part.** Waiting for someone to miss them: propeller, rope, spring. A motor that can be opened comes after those.
+
+**A workshop, not a contraption game.** An earlier plan had parts tearing off a contraption on its way over a hill, and it started to feel like Bad Piggies. So there is no course to survive, and parts don't fall off for the fun of it.
+
 ## How deep the physics goes
 
 **Simulate only what a player can see and fix with a decision.** Everything below that is one number.
