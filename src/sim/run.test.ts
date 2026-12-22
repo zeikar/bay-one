@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Blueprint } from './blueprint';
 import { firstCar } from './blueprint';
 import { bridge } from './hill';
-import { batteries, chassis, heatsinks, motors, mounts, wheels } from './parts';
+import { batteries, chassis, gear, heatsinks, motors, mounts, wheels } from './parts';
 import type { Outcome, Report } from './run';
 import { DT, loadPhysics, Run } from './run';
 
@@ -25,15 +25,13 @@ describe('the hill', () => {
     expect(report.road).toBeGreaterThan(30);
   });
 
-  it('beats the first car with any one part swapped, so the player has to work out two things', () => {
-    const catalogues = { chassis, battery: batteries, mount: mounts, motor: motors, wheels, heatsink: heatsinks };
-    const winners = Object.entries(catalogues).flatMap(([part, options]) =>
-      Object.keys(options)
-        .filter((id) => floorIt({ [part]: id }).outcome === 'summit')
-        .map((id) => `${part}: ${id}`),
-    );
-    for (let gear = 3; gear <= 16; gear += 0.5) if (floorIt({ gear }).outcome === 'summit') winners.push(`gear: ${gear}`);
-    expect(winners).toEqual([]);
+  const catalogues = { chassis, battery: batteries, mount: mounts, motor: motors, wheels, heatsink: heatsinks };
+  const swaps: Partial<Blueprint>[] = Object.entries(catalogues).flatMap(([part, options]) => Object.keys(options).map((id) => ({ [part]: id })));
+  for (let ratio = gear.min; ratio <= gear.max; ratio += gear.step) swaps.push({ gear: ratio });
+
+  // So the player has to work out two things.
+  it.each(swaps)('beats the first car with only %o swapped', (swap) => {
+    expect(floorIt(swap).outcome).not.toBe('summit');
   });
 
   it.each<[string, Partial<Blueprint>]>([
