@@ -62,8 +62,12 @@ it('tips over backwards with the weight at the back and too strong a gear', () =
 });
 
 it('keeps every overweight car on the near side of the ditch', () => {
-  for (const gear of [4, 8, 12, 16]) {
-    const run = new Run({ ...firstCar, chassis: 'long', battery: 'large', motor: 'large', wheels: 'mud', gear });
+  const big = { battery: 'large', motor: 'large' } as const;
+  const heavy: Partial<Blueprint>[] = [4, 8, 12, 16].map((gear) => ({ ...big, chassis: 'long', wheels: 'mud', gear }));
+  // Fast enough to have cleared the ditch once.
+  heavy.push({ ...big, gear: 11.5 });
+  for (const change of heavy) {
+    const run = new Run({ ...firstCar, ...change });
     for (let t = 0; t < 30 && !run.report; t += DT) run.step(true);
     expect(run.report?.outcome).toBe('bridge');
     expect(run.bodyPose.x).toBeLessThan(bridge.to);
@@ -74,6 +78,9 @@ it('keeps every overweight car on the near side of the ditch', () => {
 
 it('says what the wheels were doing when the motor burnt', () => {
   expect(floorIt()).toMatchObject({ outcome: 'burnt', wheels: 'gripping' });
+  expect(floorIt({ heatsink: 'tower' })).toMatchObject({ outcome: 'burnt', wheels: 'stopped' });
+  // Its wheels slip a little because it is pulling hard, not because the tyres have lost.
+  expect(floorIt({ battery: 'medium', gear: 6.5 })).toMatchObject({ outcome: 'burnt', wheels: 'gripping' });
   const spinning = floorIt({ gear: 9 });
   expect(spinning).toMatchObject({ outcome: 'burnt', wheels: 'spinning' });
   expect(spinning.forces.grip).toBeLessThan(spinning.forces.needed);

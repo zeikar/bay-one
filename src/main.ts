@@ -130,6 +130,8 @@ async function open(): Promise<void> {
     } else if (e.code === 'Enter' && e.repeat) {
       e.preventDefault();
     } else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+      // Or the same press goes on to click whatever gets focus here.
+      e.preventDefault();
       if (!run) goOut();
       else if (run.report) goBack();
     }

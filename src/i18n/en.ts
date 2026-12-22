@@ -17,7 +17,7 @@ export const en: Strings = {
   spec: {
     chassis: (b) => `${chassis[b.chassis].mass}kg, axles ${chassis[b.chassis].wheelbase}m apart`,
     battery: (b) => `${batteries[b.battery].volts}V, ${batteries[b.battery].mass}kg`,
-    motor: (b) => `${motors[b.motor].mass}kg, burns at ${degrees(motors[b.motor].maxTemp)}`,
+    motor: (b) => `${motors[b.motor].mass}kg, burns out at ${degrees(motors[b.motor].maxTemp)}`,
     gear: (b) => `${b.gear}:1 ratio`,
     wheels: (b) => `Grip ${wheels[b.wheels].grip}, ${wheels[b.wheels].mass}kg each`,
     heatsink: (b) => (b.heatsink === 'none' ? 'The motor cools by itself' : `${heatsinks[b.heatsink].mass}kg`),
@@ -46,7 +46,7 @@ export const en: Strings = {
           title: `The motor burnt out at ${at}`,
           why: {
             stopped: 'The motor was stuck with the current still flowing. A motor that can’t turn makes nothing but heat.',
-            spinning: 'The tyres lost the ground first. The wheels spun, the car stayed put, and the motor kept heating up.',
+            spinning: 'The tyres lost their grip first. The wheels spun, the car stayed put, and the motor kept heating up.',
             gripping: 'The harder a motor works, the more current it draws, and the faster it heats up.',
           }[r.wheels],
         };

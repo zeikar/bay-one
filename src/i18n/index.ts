@@ -15,10 +15,11 @@ function pick(): Language {
   try {
     saved = localStorage.getItem(KEY);
   } catch {
-    // Storage is blocked: go by the browser's language alone.
+    // Storage is blocked, so switchTo put the choice in the address.
+    saved = new URLSearchParams(location.search).get('lang');
   }
   if (saved && Object.hasOwn(languages, saved)) return saved as Language;
-  return navigator.language.startsWith('ko') ? 'ko' : 'en';
+  return /^ko\b/.test(navigator.language) ? 'ko' : 'en';
 }
 
 export const language = pick();
@@ -30,8 +31,8 @@ export const others = (Object.keys(languages) as Language[]).filter((l) => l !==
 export function switchTo(next: Language): void {
   try {
     localStorage.setItem(KEY, next);
-  } catch (error) {
-    console.error(error);
+  } catch {
+    location.search = `?lang=${next}`;
     return;
   }
   location.reload();

@@ -34,7 +34,7 @@ export interface Report {
   slope: number;
   seconds: number;
   peakTemp: number;
-  /** What the driven wheels were doing when it gave. */
+  /** What the driven wheels were doing when it gave. Spinning means the tyres had lost the hill. */
   wheels: 'stopped' | 'spinning' | 'gripping';
   forces: Forces;
   /** The whole car, in kilograms. */
@@ -195,14 +195,14 @@ export class Run {
       // The planks catch the wheels, or a fast car would fly over the gap.
       for (const part of [this.body, this.rear, this.front]) {
         const { x: vx, y: vy } = part.linvel();
-        part.setLinvel({ x: vx * 0.3, y: vy }, true);
+        part.setLinvel({ x: vx * 0.1, y: vy }, true);
       }
       this.endSoon('bridge', here);
     } else if (x >= SUMMIT_X) this.report = this.write('summit', here.road, here.slope);
     else if (this.temp > this.car.motor.maxTemp) {
       this.burnt = true;
-      // Spinning wheels mean the tyres gave first, at the furthest point.
-      this.endSoon('burnt', this.wheelState() === 'spinning' ? { road: this.best, slope: this.bestSlope } : here);
+      // Once the tyres have let go, the slope that beat them is the one at the furthest point.
+      this.endSoon('burnt', { road: here.road, slope: this.lostGrip() ? this.bestSlope : here.slope });
     } else if (this.charge === 0) this.endSoon('empty', here);
     else if (this.flippedFor > FLIPPED_SECONDS) this.report = this.write('flipped', here.road, here.slope);
     else if (this.stuckFor > STUCK_SECONDS) {
@@ -212,8 +212,15 @@ export class Run {
     }
   }
 
+  /** Spinning alone isn't it: a strong car spins its wheels while it pulls away. */
+  private lostGrip(): boolean {
+    if (this.slip <= SPINNING || this.speed >= CRAWL) return false;
+    const { grip, needed } = climbForces(this.car, this.bestSlope);
+    return grip < needed;
+  }
+
   private wheelState(): Report['wheels'] {
-    if (this.slip > SPINNING) return 'spinning';
+    if (this.lostGrip()) return 'spinning';
     return Math.abs(this.slip + this.speed) < CRAWL ? 'stopped' : 'gripping';
   }
 
