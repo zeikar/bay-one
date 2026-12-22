@@ -1,0 +1,155 @@
+import '@fontsource/do-hyeon';
+import '@fontsource/ibm-plex-sans-kr/400.css';
+import '@fontsource/ibm-plex-sans-kr/600.css';
+import './ui/style.css';
+import { firstCar, parseBlueprint } from './sim/blueprint';
+import type { Blueprint } from './sim/blueprint';
+import { motors } from './sim/parts';
+import { DT, loadPhysics, Run } from './sim/run';
+import { Board } from './ui/board';
+import { Dash } from './ui/dash';
+import { el } from './ui/dom';
+import { text } from './ui/strings';
+import { repairTag } from './ui/tag';
+import { Stage } from './view/stage';
+
+const DOOR_SECONDS = 0.7;
+const ui = document.querySelector<HTMLElement>('#ui')!;
+
+/** The blueprint in the page's address, so a reload keeps the car and a link shares it. */
+function fromAddress(): Blueprint | null {
+  try {
+    return parseBlueprint(decodeURIComponent(location.hash.slice(1)));
+  } catch {
+    return null; // Not percent-encoding we wrote.
+  }
+}
+
+function openStage(): Stage | null {
+  try {
+    return new Stage(document.querySelector<HTMLCanvasElement>('#stage')!);
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
+async function open(): Promise<void> {
+  // The road signs are drawn once, so their font has to be here first.
+  await Promise.all([loadPhysics(), document.fonts.load('92px "Do Hyeon"', '0123456789m')]);
+  const stage = openStage();
+  if (!stage) {
+    ui.append(el('p', { className: 'notice' }, text.noWebgl));
+    return;
+  }
+
+  let blueprint = fromAddress() ?? firstCar;
+  let run: Run | null = null;
+  let door = 0;
+  let pedal = false;
+  let furthest = 0;
+  let owed = 0;
+
+  const dash = new Dash();
+  const board = new Board(blueprint, (b) => {
+    blueprint = b;
+    history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(b))}`);
+    stage.showCar(b);
+  });
+  const back = el('button', { className: 'go', type: 'button' }, text.back);
+  const slip = el('div', { className: 'slip' });
+  if (location.hash.length > 1 && !fromAddress()) slip.append(el('p', { className: 'tag' }, text.badBlueprint));
+  ui.append(slip, board.root);
+  stage.showCar(blueprint);
+
+  const cover = new ResizeObserver(() => stage.setCovered(board.root.isConnected ? board.root.offsetHeight : 0));
+  cover.observe(board.root);
+  stage.setCovered(board.root.offsetHeight);
+
+  function goOut(): void {
+    if (run) return;
+    run = new Run(blueprint);
+    pedal = false;
+    owed = 0;
+    slip.replaceChildren();
+    board.root.remove();
+    ui.append(dash.root);
+    dash.show(run);
+    stage!.setCovered(0);
+  }
+
+  function goBack(): void {
+    if (!run) return;
+    run.free();
+    run = null;
+    door = 0;
+    pedal = false;
+    dash.root.remove();
+    back.remove();
+    ui.append(board.root);
+    stage!.garage.openDoor(0);
+    stage!.showCar(blueprint);
+    stage!.render(null, 0, true);
+  }
+
+  function finish(done: Run): void {
+    furthest = Math.max(furthest, done.best);
+    stage!.outside.plantFlag(furthest);
+    slip.replaceChildren(repairTag(done.report!, motors[blueprint.motor].maxTemp));
+    dash.root.remove();
+    ui.append(back);
+  }
+
+  board.start.addEventListener('click', goOut);
+  dash.tow.addEventListener('click', goBack);
+  back.addEventListener('click', goBack);
+
+  dash.pedal.addEventListener('pointerdown', (e) => {
+    dash.pedal.setPointerCapture(e.pointerId);
+    pedal = true;
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) dash.pedal.addEventListener(type, () => (pedal = false));
+  dash.pedal.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && run) {
+      // Also keeps a held pedal from pressing whichever button has focus.
+      e.preventDefault();
+      if (!run.report) pedal = true;
+    } else if (e.code === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
+      if (!run) goOut();
+      else if (run.report) goBack();
+    }
+  });
+  addEventListener('keyup', (e) => {
+    if (e.code !== 'Space') return;
+    if (run) e.preventDefault();
+    pedal = false;
+  });
+  addEventListener('blur', () => (pedal = false));
+
+  let last = performance.now();
+  let first = true;
+  function frame(now: number): void {
+    // A tab left in the background must not come back to minutes of driving.
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (run) {
+      if (door < 1) {
+        door = Math.min(1, door + dt / DOOR_SECONDS);
+        stage!.garage.openDoor(door);
+      } else if (!run.report) {
+        for (owed += dt; owed >= DT; owed -= DT) run.step(pedal);
+        dash.show(run);
+        if (run.report) finish(run);
+      }
+      dash.pedal.classList.toggle('down', pedal);
+    }
+    stage!.render(run, dt, first);
+    first = false;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+void open();

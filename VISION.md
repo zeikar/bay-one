@@ -14,10 +14,10 @@ If not, nothing further down this page matters, and we change the garage before 
 
 1. A half-built electric buggy stands in the garage. You choose its parts.
 2. The shutter goes up. The hill is right outside, and it gets steeper.
-3. The car makes it, or something gives: the motor burns out, the wheels spin, it stalls, it tips over backwards.
+3. The car makes it, or something gives: the motor burns out, the battery runs dry, the wheels spin, it stalls, it tips over backwards. A car that is too heavy never gets past the wooden bridge.
 4. You see what gave and where, and go back to change one thing.
 
-The first car fails, and there is more than one way to fix it.
+The first car fails, no single change is enough, and there is more than one way to fix it. Fixing one thing should uncover the next. The biggest of everything must not be an answer: that is what the bridge is for.
 
 ## Parts
 
