@@ -146,12 +146,12 @@ it('leaves motors that burnt earlier out of the evidence', () => {
 });
 
 it('keeps parts that stick out from passing through the road', () => {
-  const run = new Run({ ...firstCar, gear: 14, parts: [battery('large', -0.55), motor('medium', -0.1), { ...battery('small', -0.1), y: 0.96 }] });
+  const run = new Run({ ...firstCar, gear: 14, parts: [battery('large', -0.55), motor('medium', -0.1), { ...battery('small', -0.1), y: 0.96 }, { ...battery('small', -0.1), y: 1.2 }, { ...battery('small', -0.1), y: 1.44 }] });
   for (let t = 0; t < 60 && !run.report; t += DT) run.step(true);
   expect(run.report?.outcome).toBe('flipped');
   const { x, y, angle } = run.bodyPose;
   for (const side of [-0.23, 0.03]) {
-    const corner = { x: x + side * Math.cos(angle) - 1.2 * Math.sin(angle), y: y + side * Math.sin(angle) + 1.2 * Math.cos(angle) };
+    const corner = { x: x + side * Math.cos(angle) - 1.68 * Math.sin(angle), y: y + side * Math.sin(angle) + 1.68 * Math.cos(angle) };
     expect(corner.y).toBeGreaterThan(hillAt(corner.x).y - 0.05);
   }
   run.free();
