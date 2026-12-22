@@ -20,6 +20,7 @@ it.each<[string, string]>([
   ['a part far outside the bay', with0({ at: [1e9, 3, 0] })],
   ['two parts in one cell', with0({ at: [0, 4, 0] })],
   ['too many parts', JSON.stringify({ ...car, parts: Array(1000).fill(car.parts[0]) })],
+  ['too many cables', JSON.stringify({ ...car, cables: Array(1000).fill([1, 2]) })],
   ['a cable to nowhere', JSON.stringify({ ...car, cables: [[1, 99]] })],
   ['a cable on a plate', JSON.stringify({ ...car, cables: [[0, 1]] })],
   ['a cable to itself', JSON.stringify({ ...car, cables: [[1, 1]] })],

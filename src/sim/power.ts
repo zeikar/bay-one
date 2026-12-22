@@ -9,9 +9,9 @@ export type Position = -1 | 0 | 1;
 export interface Feed {
   /** Batteries joined side by side. */
   batteries: number[];
-  /** Motors with the pedal down, as it were: 1 forwards, -1 with the cores swapped. */
+  /** 1 forwards, -1 with the cores swapped. */
   motors: { part: number; sign: 1 | -1 }[];
-  /** Two levers feed the same place opposite ways. */
+  /** The levers join its two cores somewhere. */
   shorted: boolean;
 }
 
@@ -41,62 +41,74 @@ export function trace(b: Blueprint, cables: readonly (readonly [number, number])
     else if (isLever(j)) port(j, i);
   }
 
-  const feedOf = new Map<number, number>();
-  const signs = new Map<number, Position>();
-  const depth = new Map<number, number>();
-  const feeds: Feed[] = [];
   // Batteries on the same side of a lever are one supply.
-  b.parts.forEach((p, i) => p.kind === 'battery' && depth.set(root(i), 0));
+  const reached = new Map<number, number>();
+  b.parts.forEach((p, i) => p.kind === 'battery' && reached.set(root(i), 0));
   for (const to of ports.values()) {
-    const sources = [...to].map(root).filter((n) => depth.has(n));
-    for (const n of sources.slice(1)) net[root(n)] = root(sources[0]!);
+    const [first, ...others] = [...to].map(root).filter((n) => reached.has(n));
+    for (const n of others) net[root(n)] = root(first!);
   }
-  depth.clear();
+
+  // How many levers each net is from a battery, however they stand. A lever's near side is its input.
+  reached.clear();
+  b.parts.forEach((p, i) => p.kind === 'battery' && reached.set(root(i), 0));
+  const sides = [...ports].map(([lever, to]) => ({ lever, nets: [...new Set([...to].map(root))] }));
+  for (let edge = [...reached.keys()], far = 1; edge.length > 0; far++) {
+    const next = sides.filter((s) => s.nets.some((n) => edge.includes(n))).flatMap((s) => s.nets.filter((n) => !reached.has(n)));
+    for (const n of next) reached.set(n, far);
+    edge = next;
+  }
+
+  // Which nets are joined as the levers stand now, and whether with their cores swapped.
+  const joins: [number, number, 1 | -1][] = [];
+  for (const { lever, nets } of sides) {
+    const near = Math.min(...nets.map((n) => reached.get(n) ?? Infinity));
+    let inputs = nets.filter((n) => reached.get(n) === near);
+    if (near === Infinity) continue;
+    if (inputs.length === nets.length) inputs = inputs.slice(0, 1);
+    const outputs = nets.filter((n) => !inputs.includes(n));
+    for (const side of [inputs, outputs]) for (const n of side.slice(1)) joins.push([side[0]!, n, 1]);
+    const at = position(lever);
+    if (at !== 0 && outputs.length > 0) joins.push([inputs[0]!, outputs[0]!, at]);
+  }
+
+  // Power spreads from each battery. Meeting itself, or another battery, the wrong way round is a short.
+  const feeds: Feed[] = [];
+  const reach = new Map<number, { feed: Feed; sign: 1 | -1 }>();
   b.parts.forEach((p, i) => {
     if (p.kind !== 'battery') return;
-    const n = root(i);
-    if (!feedOf.has(n)) {
-      feedOf.set(n, feeds.length);
-      feeds.push({ batteries: [], motors: [], shorted: false });
-      signs.set(n, 1);
-      depth.set(n, 0);
+    const already = reach.get(root(i));
+    if (already) {
+      already.feed.batteries.push(i);
+      if (already.sign === -1) already.feed.shorted = true;
+      return;
     }
-    feeds[feedOf.get(n)!]!.batteries.push(i);
-  });
-
-  let edge = [...depth.keys()];
-  for (let far = 1; edge.length > 0; far++) {
-    const next = new Set<number>();
-    for (const [lever, to] of ports) {
-      const nets = [...new Set([...to].map(root))];
-      const from = nets.find((n) => edge.includes(n));
-      if (from === undefined) continue;
-      for (const n of nets) {
-        if (depth.has(n) && depth.get(n)! < far) continue;
-        const sign = ((signs.get(from) ?? 0) * position(lever)) as Position;
-        const already = signs.get(n) ?? 0;
-        if (sign !== 0 && already !== 0 && (already !== sign || feedOf.get(n) !== feedOf.get(from))) {
-          feeds[feedOf.get(from)!]!.shorted = true;
-          feeds[feedOf.get(n)!]!.shorted = true;
-        } else if (already === 0) {
-          signs.set(n, (sign + 0) as Position);
-          feedOf.set(n, feedOf.get(from)!);
+    const feed: Feed = { batteries: [i], motors: [], shorted: false };
+    feeds.push(feed);
+    reach.set(root(i), { feed, sign: 1 });
+    for (const edge = [root(i)]; edge.length > 0; ) {
+      const n = edge.pop()!;
+      const { sign } = reach.get(n)!;
+      for (const [a, z, swap] of joins) {
+        if (a !== n && z !== n) continue;
+        const to = a === n ? z : a;
+        const there = (sign * swap) as 1 | -1;
+        const before = reach.get(to);
+        if (before) feed.shorted ||= before.sign !== there;
+        else {
+          reach.set(to, { feed, sign: there });
+          edge.push(to);
         }
-        depth.set(n, far);
-        next.add(n);
       }
     }
-    edge = [...next];
-  }
+  });
 
   const braked = new Set<number>();
   b.parts.forEach((p, i) => {
-    if (p.kind !== 'motor') return;
-    const n = root(i);
-    const sign = signs.get(n);
-    if (sign === undefined) return;
-    if (sign === 0) braked.add(i);
-    else feeds[feedOf.get(n)!]!.motors.push({ part: i, sign });
+    if (p.kind !== 'motor' || !reached.has(root(i))) return;
+    const to = reach.get(root(i));
+    if (to) to.feed.motors.push({ part: i, sign: to.sign });
+    else braked.add(i);
   });
   return { feeds, braked };
 }
@@ -107,16 +119,13 @@ export interface Spinning {
   sign: 1 | -1;
 }
 
-/** Amps through each motor and out of the batteries. The motors share the supply, so one drawing hard leaves less for the rest. */
-export function share(batteries: number, motors: readonly Spinning[]): { amps: number[]; total: number } {
-  if (batteries === 0) return { amps: motors.map(() => 0), total: 0 };
+/** Volts between the cores. The motors share the supply, so one drawing hard leaves less for the rest. */
+export function supply(batteries: number, motors: readonly Spinning[]): number {
   let flow = (battery.volts * batteries) / battery.ohms;
   let ease = batteries / battery.ohms;
   for (const m of motors) {
     flow += (m.sign * m.backVolts) / motor.ohms;
     ease += 1 / motor.ohms;
   }
-  const volts = flow / ease;
-  const amps = motors.map((m) => (m.sign * volts - m.backVolts) / motor.ohms);
-  return { amps, total: motors.reduce((sum, m, i) => sum + m.sign * amps[i]!, 0) };
+  return flow / ease;
 }

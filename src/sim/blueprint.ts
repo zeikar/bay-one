@@ -33,6 +33,7 @@ export const keyPairs = ['QA', 'WS', 'ED', 'RF'] as const;
 /** How far from the middle of the bay a machine may reach, in cells. */
 export const bay = { x: 11, y: 13, z: 9 };
 export const MOST_PARTS = 150;
+export const MOST_CABLES = 200;
 
 export const cellsOf = (p: Placed): Vec[] => parts[p.kind].cells.map((c) => add(p.at, rotate(p.turn, c)));
 
@@ -68,7 +69,7 @@ export function parseBlueprint(json: string): Blueprint | null {
   }
   if (typeof raw !== 'object' || raw === null) return null;
   const b = raw as Record<string, unknown>;
-  if (b.v !== 3 || !Array.isArray(b.parts) || !Array.isArray(b.cables) || b.parts.length > MOST_PARTS) return null;
+  if (b.v !== 3 || !Array.isArray(b.parts) || !Array.isArray(b.cables) || b.parts.length > MOST_PARTS || b.cables.length > MOST_CABLES) return null;
   const all = b.parts.map(parsePart);
   if (all.includes(null)) return null;
   const placed = all as Placed[];

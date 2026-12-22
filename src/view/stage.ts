@@ -11,6 +11,7 @@ import { AIR_TEMP, CELL, kinds, motor } from '../sim/parts';
 import type { Position } from '../sim/power';
 import type { Pose, World } from '../sim/world';
 import { cellMiddle, ORIGIN } from '../sim/world';
+import { groundAt } from '../sim/yard';
 import type { Brick } from './bricks';
 import { brick, Cable, ghost, portraits } from './bricks';
 import { Garage } from './garage';
@@ -25,6 +26,7 @@ interface Socket {
   out: THREE.Vector3;
 }
 
+const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 const vector = (v: Vec): THREE.Vector3 => new THREE.Vector3(...v);
 
 /** Everything drawn. Reads the simulation, never changes it. */
@@ -114,7 +116,7 @@ export class Stage {
     });
     this.layCables();
     this.machine.position.y = 0;
-    this.stand.visible = standFree(b.parts);
+    this.stand.visible = standFree(taken);
     this.puffs.clear();
     this.outside.resetCrates();
   }
@@ -268,7 +270,7 @@ export class Stage {
     }
     // And steps back a little at first, to see where it is going.
     if (this.away > 0) {
-      const step = Math.min(this.away, dt * 1.6);
+      const step = stillness.matches ? this.away : Math.min(this.away, dt * 1.6);
       this.away -= step;
       this.camera.position.sub(this.controls.target).multiplyScalar(1 + step * 0.55).add(this.controls.target);
     }
@@ -283,8 +285,7 @@ export class Stage {
     // Centres the view in what the board leaves uncovered.
     this.camera.setViewOffset(w, h, 0, this.covered / 2, w, h);
     this.controls.update(dt);
-    const floor = 0.15;
-    this.camera.position.y = Math.max(floor, this.camera.position.y);
+    this.camera.position.y = Math.max(groundAt(this.camera.position.x) + 0.15, this.camera.position.y);
     this.garage.showFrom(this.camera.position);
     this.sun.target.position.copy(this.controls.target);
     this.sun.position.copy(this.controls.target).add(new THREE.Vector3(7, 13, 10));

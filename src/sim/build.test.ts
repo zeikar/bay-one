@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { car, sweeper, walker } from '../examples';
 import type { Placed } from './blueprint';
-import { canStand, contacts, openFaces, pick, STAND, waysToPlace } from './build';
+import { canStand, contacts, openFaces, pick, STAND, waysFor, waysToPlace } from './build';
 import type { Vec } from './grid';
 import { turns } from './grid';
 
@@ -11,14 +11,14 @@ const axisOf = (p: Placed | undefined): Vec => turns[p!.turn]!.y;
 
 describe('what holds what', () => {
   it('two blocks hold each other fast', () => {
-    expect(contacts([block([0, 0, 0]), block([1, 0, 0])])).toMatchObject([{ a: 0, b: 1, turner: null }]);
+    expect(contacts([block([0, 0, 0]), block([1, 0, 0])])).toMatchObject([{ a: 0, b: 1, turners: [] }]);
   });
 
   it('a motor turns what is on its end, and holds on by its other sides', () => {
     const motor: Placed = { kind: 'motor', at: [0, 1, 0], turn: 0 };
     const found = contacts([motor, block([0, 0, 0]), block([0, 2, 0])]);
-    expect(found.find((c) => c.b === 1)?.turner).toBeNull();
-    expect(found.find((c) => c.b === 2)?.turner).toBe('a');
+    expect(found.find((c) => c.b === 1)?.turners).toEqual([]);
+    expect(found.find((c) => c.b === 2)?.turners).toEqual([0]);
   });
 
   it('a wheel holds by its hub and not by its tread', () => {
@@ -31,14 +31,14 @@ describe('what holds what', () => {
 
 describe('putting a part on', () => {
   it('starts on the stand', () => {
-    expect(waysToPlace([], 'plate', STAND, UP)[0]).toMatchObject({ kind: 'plate', at: STAND });
+    expect(waysToPlace([], 'plate', STAND, UP)[0]![0]).toMatchObject({ kind: 'plate', at: STAND });
   });
 
   it('points a motor away from the face it goes on, and lays a wheel flat against it', () => {
     const side: Vec = [0, 0, 1];
     const all = [block([0, 3, 0])];
-    expect(axisOf(waysToPlace(all, 'motor', [0, 3, 1], side)[0])).toEqual(side);
-    const [wheel] = waysToPlace(all, 'wheel', [0, 3, 1], side);
+    expect(axisOf(waysToPlace(all, 'motor', [0, 3, 1], side)[0]![0])).toEqual(side);
+    const wheel = waysToPlace(all, 'wheel', [0, 3, 1], side)[0]![0];
     expect(Math.abs(axisOf(wheel)[2])).toBe(1);
     expect(wheel!.at).toEqual([0, 3, 1]);
   });
@@ -48,6 +48,17 @@ describe('putting a part on', () => {
     expect(waysToPlace(all, 'block', [0, 6, 0], UP)).toHaveLength(1);
     expect(waysToPlace(all, 'beam', [0, 6, 0], UP)).toHaveLength(3);
     expect(waysToPlace(all, 'motor', [0, 6, 0], UP)).toHaveLength(6);
+  });
+
+  it('slides a long part along, so it can be held by its end', () => {
+    const [flat] = waysToPlace([block([0, 5, 0])], 'beam', [0, 6, 0], UP);
+    expect(flat!.map((p) => p.at[0])).toEqual([0, 1, -1, 2, -2].map((n) => expect.closeTo(n)));
+  });
+
+  it('puts nothing on a stand that is folded away', () => {
+    const below: Placed = { kind: 'wheel', at: [0, 1, 0], turn: 0 };
+    expect(canStand([], block(STAND))).toBe(true);
+    expect(canStand([below], block(STAND))).toBe(false);
   });
 
   it('never puts a part inside another, outside the bay, or on nothing', () => {
@@ -66,7 +77,7 @@ describe('putting a part on', () => {
     let left = [...b.parts];
     const built: Placed[] = [];
     while (left.length > 0) {
-      const next = left.find((p) => canStand(built, p));
+      const next = left.find((p) => waysFor(built, p).length > 0);
       expect(next).toBeDefined();
       built.push(next!);
       left = left.filter((p) => p !== next);

@@ -30,8 +30,8 @@ export class Drive {
   private readonly charge = gauge(text.battery);
   private readonly heat = gauge(text.hottest);
   private readonly reading = el('p', { className: 'reading' });
-  /** Which way each pair of keys is held, and where its levers that stay were left. */
-  private readonly held = new Map<number, Position>();
+  /** The keys held in each pair, newest last, and where the levers that stay were left. */
+  private readonly held = new Map<number, (1 | -1)[]>();
   private readonly left = new Map<number, Position>();
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly told = new Set<string>();
@@ -50,14 +50,19 @@ export class Drive {
       const key = this.keyOf(e.code);
       if (key) this.release(...key);
     });
-    addEventListener('blur', () => this.held.clear());
+    addEventListener('blur', () => {
+      const pairs = [...this.held.keys()];
+      this.held.clear();
+      for (const pair of pairs) this.light(pair);
+    });
   }
 
   /** Reads which way a lever in this machine stands. */
   readonly position = (part: number): Position => {
     const p = this.blueprint?.parts[part];
     if (p?.kind !== 'lever') return 0;
-    return (p.stays ? this.left : this.held).get(p.keys ?? 0) ?? 0;
+    const pair = p.keys ?? 0;
+    return (p.stays ? this.left.get(pair) : this.held.get(pair)?.at(-1)) ?? 0;
   };
 
   prepare(b: Blueprint): void {
@@ -101,6 +106,7 @@ export class Drive {
       if (!this.told.has(`burnt ${i}`)) this.tell(`burnt ${i}`, text.burnt[why]);
     }
     if (world.unplugged.size > 0) this.tell('unplugged', text.unplugged);
+    if (world.lost) this.tell('lost', text.lost);
     if (world.shorted) this.tell('shorted', text.shorted);
     if (charges.length > 0 && charge === 0) this.tell('flat', text.flat);
   }
@@ -122,20 +128,20 @@ export class Drive {
   }
 
   private press(pair: number, way: 1 | -1): void {
-    this.held.set(pair, way);
+    this.held.set(pair, [...(this.held.get(pair) ?? []).filter((w) => w !== way), way]);
     this.left.set(pair, this.left.get(pair) === way ? 0 : way);
     this.light(pair);
   }
 
   private release(pair: number, way: 1 | -1): void {
-    if (this.held.get(pair) === way) this.held.set(pair, 0);
+    this.held.set(pair, (this.held.get(pair) ?? []).filter((w) => w !== way));
     this.light(pair);
   }
 
   private light(pair: number): void {
-    const stays = this.blueprint!.parts.some((p) => p.kind === 'lever' && p.keys === pair && p.stays);
+    const stays = this.blueprint?.parts.some((p) => p.kind === 'lever' && p.keys === pair && p.stays);
     for (const way of [1, -1] as const) {
-      const on = this.held.get(pair) === way || (stays && this.left.get(pair) === way);
+      const on = this.held.get(pair)?.at(-1) === way || (stays && this.left.get(pair) === way);
       this.buttons.get(`${pair} ${way}`)?.classList.toggle('down', on);
     }
   }
@@ -151,6 +157,14 @@ export class Drive {
       });
       for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(type, () => this.release(pair, way));
       b.addEventListener('contextmenu', (e) => e.preventDefault());
+      // A click leaves the focus where it was, so Enter still brings the machine back.
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      // Enter, or a screen reader, has nothing to hold: once to push, once more to let go.
+      b.addEventListener('click', (e) => {
+        if (e.detail !== 0) return;
+        if (this.held.get(pair)?.includes(way)) this.release(pair, way);
+        else this.press(pair, way);
+      });
       this.buttons.set(`${pair} ${way}`, b);
       return b;
     });

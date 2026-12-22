@@ -3,7 +3,7 @@ import type { Blueprint } from './blueprint';
 import type { Kind } from './parts';
 import { battery, motor } from './parts';
 import type { Position } from './power';
-import { share, trace } from './power';
+import { supply, trace } from './power';
 
 /** Only what is wired to what matters here, not where anything is. */
 function wire(kinds: Kind[], cables: [number, number][], levers: Record<number, Position> = {}): ReturnType<typeof trace> {
@@ -56,30 +56,39 @@ describe('a lever', () => {
     expect(pair(1, -1).feeds[0]!.shorted).toBe(true);
     expect([...pair(0, 0).braked]).toEqual([3]);
   });
+
+  it('on a longer way round feeds or shorts just the same', () => {
+    // Lever 1 goes straight to the motor, levers 2 and 3 go round.
+    const round = (one: Position, two: Position): ReturnType<typeof trace> => wire(['battery', 'lever', 'lever', 'lever', 'motor'], [[0, 1], [1, 4], [0, 2], [2, 3], [3, 4]], { 1: one, 2: two, 3: 1 });
+    expect(round(0, 1).feeds[0]).toMatchObject({ motors: [{ part: 4, sign: 1 }], shorted: false });
+    expect(round(1, 1).feeds[0]!.shorted).toBe(false);
+    expect(round(1, -1).feeds[0]!.shorted).toBe(true);
+    expect([...round(0, 0).braked]).toEqual([4]);
+  });
+
+  it('for each of two batteries makes them one supply, unless they push against each other', () => {
+    const both = (a: Position, b: Position): ReturnType<typeof trace> => wire(['battery', 'lever', 'motor', 'lever', 'battery'], [[0, 1], [1, 2], [2, 3], [3, 4]], { 1: a, 3: b });
+    expect(both(1, 1).feeds).toEqual([{ batteries: [0, 4], motors: [{ part: 2, sign: 1 }], shorted: false }]);
+    expect(both(-1, -1).feeds).toEqual([{ batteries: [0, 4], motors: [{ part: 2, sign: -1 }], shorted: false }]);
+    expect(both(1, -1).feeds[0]!.shorted).toBe(true);
+    expect(both(1, 0).feeds[0]).toMatchObject({ batteries: [0], motors: [{ part: 2 }] });
+  });
 });
 
 describe('sharing', () => {
   const still = { sign: 1, backVolts: 0 } as const;
 
-  it('gives a stalled motor what the resistances allow', () => {
-    expect(share(1, [still]).amps[0]).toBeCloseTo(battery.volts / (battery.ohms + motor.ohms), 9);
+  it('loses to a stalled motor what the battery itself resists', () => {
+    expect(supply(1, [still])).toBeCloseTo((battery.volts * motor.ohms) / (battery.ohms + motor.ohms), 9);
   });
 
   it('leaves less for each motor, and more with another battery', () => {
-    const [alone] = share(1, [still]).amps;
-    const { amps, total } = share(1, [still, still]);
-    expect(amps[0]).toBeLessThan(alone!);
-    expect(total).toBeCloseTo(amps[0]! + amps[1]!, 9);
-    expect(share(2, [still, still]).amps[0]).toBeGreaterThan(amps[0]!);
+    expect(supply(1, [still, still])).toBeLessThan(supply(1, [still]));
+    expect(supply(2, [still, still])).toBeGreaterThan(supply(1, [still, still]));
   });
 
-  it('draws the same whichever way it turns', () => {
-    const { amps, total } = share(1, [{ sign: -1, backVolts: 0 }]);
-    expect(amps[0]).toBeCloseTo(-share(1, [still]).amps[0]!, 9);
-    expect(total).toBeGreaterThan(0);
-  });
-
-  it('gives nothing without a battery', () => {
-    expect(share(0, [still])).toEqual({ amps: [0], total: 0 });
+  it('is held up by a motor already turning, whichever way that is', () => {
+    expect(supply(1, [{ sign: 1, backVolts: 30 }])).toBeGreaterThan(supply(1, [still]));
+    expect(supply(1, [{ sign: -1, backVolts: -30 }])).toBeCloseTo(supply(1, [{ sign: 1, backVolts: 30 }]), 9);
   });
 });

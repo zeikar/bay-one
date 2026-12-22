@@ -8,7 +8,7 @@ import { parseBlueprint } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
 import { DT, loadPhysics, World } from './sim/world';
 import { Bench } from './ui/bench';
-import { el } from './ui/dom';
+import { el, isTap } from './ui/dom';
 import { Drive } from './ui/drive';
 import { Stage } from './view/stage';
 
@@ -50,12 +50,15 @@ async function open(): Promise<void> {
   let door = 0;
   let owed = 0;
   let lastFocus: Element | null = null;
+  let saving = 0;
 
   stage.showBuild(blueprint);
   const drive = new Drive();
   const bench = new Bench(blueprint, stage, canvas, (b) => {
     blueprint = b;
-    history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(b))}`);
+    // Not on every change: Safari refuses more than ten a second.
+    clearTimeout(saving);
+    saving = setTimeout(() => history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(b))}`), 200);
     stage.showBuild(b);
     bench.start.disabled = b.parts.length === 0;
   });
@@ -99,7 +102,10 @@ async function open(): Promise<void> {
 
   bench.start.addEventListener('click', goOut);
   drive.stop.addEventListener('click', goBack);
-  canvas.addEventListener('click', (e) => world && drive.watch(stage.partAt(e.clientX, e.clientY)));
+  // Looking around ends in a click too, and picks nothing.
+  let press = { x: 0, y: 0 };
+  canvas.addEventListener('pointerdown', (e) => (press = { x: e.clientX, y: e.clientY }));
+  canvas.addEventListener('click', (e) => world && isTap(press, e) && drive.watch(stage.partAt(e.clientX, e.clientY)));
 
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && world) goBack();
@@ -112,7 +118,10 @@ async function open(): Promise<void> {
     }
   });
   // Someone else's link, opened in this tab. Our own changes to the address don't come through here.
-  addEventListener('hashchange', () => location.reload());
+  addEventListener('hashchange', () => {
+    clearTimeout(saving);
+    location.reload();
+  });
 
   let last = performance.now();
   function frame(now: number): void {

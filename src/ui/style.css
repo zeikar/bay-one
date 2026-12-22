@@ -472,3 +472,33 @@ button {
     justify-content: space-between;
   }
 }
+
+/* A phone on its side has no room to stack things. */
+@media (max-height: 500px) {
+  .samples {
+    grid-auto-flow: column;
+    align-items: baseline;
+    column-gap: 1rem;
+    padding-block: 0.35rem;
+  }
+
+  .item img,
+  .item svg {
+    width: 3.2rem;
+    height: 3.2rem;
+  }
+
+  .above {
+    flex-direction: row;
+    align-items: flex-end;
+    bottom: calc(100% + 0.5rem);
+  }
+
+  .news {
+    bottom: 10rem;
+  }
+
+  .pads {
+    justify-content: space-between;
+  }
+}

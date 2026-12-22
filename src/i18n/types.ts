@@ -15,6 +15,7 @@ export interface Strings {
   /** With a part in hand. */
   putOn: string;
   cantHold: string;
+  onlyWay: string;
   full: string;
   examplesTitle: string;
   examples: Names<'car' | 'walker' | 'sweeper'>;
@@ -23,6 +24,7 @@ export interface Strings {
   start: string;
   stop: string;
   turn: string;
+  slide: string;
   takeOff: string;
   gear: string;
   gears: Names<Gear>;
@@ -37,6 +39,7 @@ export interface Strings {
   burnt: Names<'locked' | 'stuck' | 'worked'>;
   unplugged: string;
   shorted: string;
+  lost: string;
   flat: string;
   noBattery: string;
   noLever: string;

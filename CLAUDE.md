@@ -28,7 +28,8 @@ ui → i18n → sim
 - `parts.ts` is the catalogue: the cells a part fills and what each face does (`solid` holds fast, `turning` lets the other side spin, `blank` holds nothing). A part's own `+y` is its spindle or its axle.
 - `build.ts` decides what holds what and where a part may go. `world.ts` makes one rigid body of everything held fast, and a joint only where a face turns, so big machines stay steady.
 - `power.ts` follows cables from the batteries outwards. A cable has two cores, so one is a whole circuit; a lever passes it on, swaps the cores, or joins the motor's own two, which brakes it.
-- A motor's push is eased by how much it would change the speed that made it (`power` in `world.ts`). Without that, a light wheel on a strong gear blows up.
+- A motor is a velocity motor on Rapier's joint (`push` in `world.ts`), so the solver finds the speed it and its load agree on, and current and heat are read afterwards. Pushing with a torque worked out beforehand overshoots on light loads, and easing it to stop that burns them out.
+- A wheel's collider is a 48-sided hull. Rapier's round cylinder creeps off by itself on level ground.
 - Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
 - A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes.
 

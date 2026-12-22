@@ -13,3 +13,8 @@ export function svg(width: number, height: number, markup: string): SVGSVGElemen
   t.innerHTML = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true">${markup}</svg>`;
   return t.content.firstElementChild as SVGSVGElement;
 }
+
+/** A press that moves further than this looks around, or drags a part off the shelf. */
+const DRAG_PIXELS = 6;
+type Point = { x: number; y: number };
+export const isTap = (from: Point, to: Point): boolean => Math.hypot(to.x - from.x, to.y - from.y) < DRAG_PIXELS;

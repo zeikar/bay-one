@@ -22,8 +22,8 @@ export interface Contact {
   /** The cell of `a` and the way from it to `b`. */
   cell: Vec;
   out: Vec;
-  /** Which of the two turns the other, or null when they hold each other fast. */
-  turner: 'a' | 'b' | null;
+  /** Whose turning end this is: one of the two, both when two ends meet, or neither when they hold fast. */
+  turners: number[];
 }
 
 /** Every pair of faces that hold each other. */
@@ -38,45 +38,61 @@ export function contacts(all: readonly Placed[]): Contact[] {
         const mine = faceOf(p, cell, out);
         const theirs = faceOf(all[b]!, add(cell, out), scale(out, -1));
         if (mine === 'blank' || theirs === 'blank') continue;
-        found.push({ a, b, cell, out, turner: mine === 'turning' ? 'a' : theirs === 'turning' ? 'b' : null });
+        found.push({ a, b, cell, out, turners: [...(mine === 'turning' ? [a] : []), ...(theirs === 'turning' ? [b] : [])] });
       }
     }
   });
   return found;
 }
 
+const UP: Vec = [0, 1, 0];
+
+/** Every face that would hold a part there, as the spot it was put on. Ends that turn come last. */
+function holds(all: readonly Placed[], p: Placed, at = filled(all)): Spot[] {
+  const fast: Spot[] = [];
+  const loose: Spot[] = [];
+  const stand = standFree(at);
+  for (const cell of cellsOf(p)) {
+    for (const out of directions) {
+      const from = sub(cell, out);
+      const part = at.get(key(from));
+      if (part === undefined) {
+        if (same(out, UP) && (cell[1] === 0 || (stand && same(cell, STAND)))) fast.push({ cell, out, part: null });
+        continue;
+      }
+      const faces = [faceOf(p, cell, scale(out, -1)), faceOf(all[part]!, from, out)];
+      if (!faces.includes('blank')) (faces.includes('turning') ? loose : fast).push({ cell, out, part });
+    }
+  }
+  return [...fast, ...loose];
+}
+
 /** Whether a part can go there: in the bay, in nobody's way, and held by something. */
-export function canStand(all: readonly Placed[], p: Placed): boolean {
-  const at = filled(all);
-  const cells = cellsOf(p);
-  if (!cells.every((c) => inBay(c) && !at.has(key(c)))) return false;
-  if (cells.some((c) => c[1] === 0 || same(c, STAND))) return true;
-  return cells.some((c) =>
-    directions.some((out) => {
-      const other = at.get(key(add(c, out)));
-      return other !== undefined && faceOf(p, c, out) !== 'blank' && faceOf(all[other]!, add(c, out), scale(out, -1)) !== 'blank';
-    }),
-  );
+export function canStand(all: readonly Placed[], p: Placed, at = filled(all)): boolean {
+  return cellsOf(p).every((c) => inBay(c) && !at.has(key(c))) && holds(all, p, at).length > 0;
 }
 
 /** Which way round a part most likely goes against a face. Lower comes first. */
 function rank(kind: Kind, turn: number, out: Vec): number {
   const { x, y } = turns[turn]!;
   const along = (v: Vec, w: Vec): boolean => same(v, w) || same(v, scale(w, -1));
-  const up: Vec = [0, 1, 0];
   if (kind === 'motor' || kind === 'axle') return same(y, out) ? 0 : same(y, scale(out, -1)) ? 2 : 1;
   if (kind === 'wheel') return along(y, out) ? 0 : 1;
-  if (kind === 'plate') return (along(y, up) ? 0 : 2) + (along(x, [1, 0, 0]) ? 0 : 1);
+  if (kind === 'plate') return (along(y, UP) ? 0 : 2) + (along(x, [1, 0, 0]) ? 0 : 1);
   if (kind === 'beam') return along(x, out[1] === 0 ? out : [1, 0, 0]) ? 0 : 1;
-  return (same(y, up) ? 0 : 2) + (along(x, [1, 0, 0]) ? 0 : 1);
+  return (same(y, UP) ? 0 : 2) + (along(x, [1, 0, 0]) ? 0 : 1);
 }
+
+/** The corner of a part nearest the start of every axis. */
+const lowest = (p: Placed): Vec => [0, 1, 2].map((i) => Math.min(...cellsOf(p).map((c) => c[i]!))) as unknown as Vec;
 
 /** Two turns that make the same part look and act the same count as one. */
 function shapeOf(kind: Kind, turn: number): string {
+  // A lever's knob shows which way is up, though its faces are all alike.
+  if (kind === 'lever') return key(turns[turn]!.y);
   const p: Placed = { kind, at: [0, 0, 0], turn };
-  const middle = parts[kind].cells.length > 0 ? cellsOf(p) : [];
-  const low = [0, 1, 2].map((i) => Math.min(...middle.map((c) => c[i]!))) as unknown as Vec;
-  return middle
+  const low = lowest(p);
+  return cellsOf(p)
     .map((c) => `${key(sub(c, low))}:${directions.map((d) => faceOf(p, c, d)[0]).join('')}`)
     .sort()
     .join('|');
@@ -88,8 +104,7 @@ function distinctTurns(kind: Kind): number[] {
   if (!ways) {
     const seen = new Set<string>();
     ways = turns.map((_, i) => i).filter((i) => {
-      // A lever's knob shows which way is up, though its faces are all alike.
-      const shape = kind === 'lever' ? key(turns[i]!.y) : shapeOf(kind, i);
+      const shape = shapeOf(kind, i);
       return !seen.has(shape) && seen.add(shape);
     });
     waysRound.set(kind, ways);
@@ -97,22 +112,42 @@ function distinctTurns(kind: Kind): number[] {
   return ways;
 }
 
-/** Every way `kind` can go into `cell`, held on the side that `out` points away from. Likeliest first. */
-export function waysToPlace(all: readonly Placed[], kind: Kind, cell: Vec, out: Vec): Placed[] {
+/**
+ * Every way `kind` can go into `cell`, held on the side that `out` points away from: the ways round,
+ * likeliest first, and for each the places it can slide along to, held nearest its middle first.
+ */
+export function waysToPlace(all: readonly Placed[], kind: Kind, cell: Vec, out: Vec): Placed[][] {
+  const at = filled(all);
   const back = scale(out, -1);
-  const ways: Placed[] = [];
-  for (const turn of [...distinctTurns(kind)].sort((a, b) => rank(kind, a, out) - rank(kind, b, out) || a - b)) {
-    // Held by whichever of its cells is nearest its middle, so a wheel is held by its hub.
-    const { cells } = parts[kind];
-    const reach = (c: Vec): number => Math.abs(c[0]) + Math.abs(c[1]) + Math.abs(c[2]);
-    for (const c of [...cells].sort((a, b) => reach(a) - reach(b))) {
-      const p: Placed = { kind, at: sub(cell, rotate(turn, c)), turn };
-      if (faceOf(p, cell, back) === 'blank' || !canStand(all, p)) continue;
-      ways.push(kind === 'motor' ? { ...p, gear: 'middle', reversed: false } : kind === 'lever' ? { ...p, keys: 0, stays: false } : p);
-      break;
-    }
-  }
-  return ways;
+  const reach = (c: Vec): number => Math.abs(c[0]) + Math.abs(c[1]) + Math.abs(c[2]);
+  const cells = [...parts[kind].cells].sort((a, b) => reach(a) - reach(b));
+  return [...distinctTurns(kind)]
+    .sort((a, b) => rank(kind, a, out) - rank(kind, b, out) || a - b)
+    .map((turn) =>
+      cells
+        .map((c): Placed => ({ kind, at: sub(cell, rotate(turn, c)), turn }))
+        .filter((p) => faceOf(p, cell, back) !== 'blank' && canStand(all, p, at))
+        .map((p) => (kind === 'motor' ? { ...p, gear: 'middle' as const, reversed: false } : kind === 'lever' ? { ...p, keys: 0, stays: false } : p)),
+    )
+    .filter((places) => places.length > 0);
+}
+
+/** A spot, and which of the ways to place a part there. */
+export interface Way {
+  spot: Spot;
+  way: number;
+  slide: number;
+}
+
+/** How a part that is already on could have been put there, for each face that holds it. `rest` is everything else. */
+export function waysFor(rest: readonly Placed[], p: Placed): Way[] {
+  const look = (o: Placed): string => shapeOf(o.kind, o.turn) + key(lowest(o));
+  const mine = look(p);
+  return holds(rest, p).flatMap((spot) => {
+    const ways = waysToPlace(rest, p.kind, spot.cell, spot.out);
+    const way = ways.findIndex((places) => places.some((o) => look(o) === mine));
+    return way < 0 ? [] : [{ spot, way, slide: ways[way]!.findIndex((o) => look(o) === mine) }];
+  });
 }
 
 /** A face pointed at: the empty cell in front of it and the way it looks. */
@@ -151,7 +186,8 @@ export function pick(all: readonly Placed[], from: Vec, way: Vec): Spot | null {
     spot = { cell: add(cell, out), out, part };
   };
   all.forEach((p, i) => cellsOf(p).forEach((c) => tryBox(c, i)));
-  if (standFree(all) && !filled(all).has(key(STAND))) for (let y = 0; y < STAND[1]; y++) tryBox([STAND[0], y, STAND[2]], null);
+  const at = filled(all);
+  if (standFree(at) && !at.has(key(STAND))) for (let y = 0; y < STAND[1]; y++) tryBox([STAND[0], y, STAND[2]], null);
   // Anywhere on the stand means on top of it.
   if (spot && (spot as Spot).part === null) spot = { cell: STAND, out: [0, 1, 0], part: null };
   const floor = (-EDGE - from[1]) / way[1];
@@ -163,8 +199,7 @@ export function pick(all: readonly Placed[], from: Vec, way: Vec): Spot | null {
 }
 
 /** The stand is folded away once anything is where it stood. */
-export function standFree(all: readonly Placed[]): boolean {
-  const at = filled(all);
+export function standFree(at: ReadonlyMap<string, number>): boolean {
   for (let y = 0; y < STAND[1]; y++) if (at.has(key([STAND[0], y, STAND[2]]))) return false;
   return true;
 }

@@ -10,7 +10,7 @@ interface Puff {
   size: number;
 }
 
-/** Smoke from the motor and dust from spinning tyres. */
+/** Smoke from hot motors. */
 export class Puffs {
   readonly root = new THREE.Group();
   private readonly puffs: Puff[] = [];

@@ -3,7 +3,7 @@ import { car, sweeper, walker } from '../examples';
 import type { Blueprint, Placed } from './blueprint';
 import type { Vec } from './grid';
 import { spin, turns } from './grid';
-import { parts } from './parts';
+import { battery as cell, gears, motor as spec } from './parts';
 import type { Position } from './power';
 import { loadPhysics, World } from './world';
 
@@ -85,7 +85,7 @@ it('is slower and stronger in a stronger gear', () => {
     const side = at([1, 0, 0], [0, 0, 1]);
     const base = [0, 1, 2, 3, 4].map((y): Placed => ({ kind: 'plate', at: [0, y, 0], turn: 0 }));
     const arm: Placed[] = [{ kind: 'battery', at: [-2, 5, 0], turn: 0 }, motor({ at: [0, 5, 1], turn: side, gear }), { kind: 'beam', at: [2, 5, 2], turn: 0 }, { kind: 'plate', at: [7, 5, 2], turn: 0 }];
-    return run(machine([...base, ...arm], [[5, 6]]), 1, {}, (w) => w.middle(8)[1]);
+    return run(machine([...base, ...arm], [[5, 6]]), 0.5, {}, (w) => w.middle(8)[1]);
   };
   expect(lifted('strong')).toBeGreaterThan(lifted('fast') + 0.1);
 });
@@ -121,7 +121,49 @@ it('pulls a cable out when its ends part, and cuts what it fed', () => {
   });
 });
 
-it('lets what nothing holds fall, and weighs a part once', () => {
+it('lets what nothing holds fall', () => {
   run(machine([{ kind: 'block', at: [0, 0, 0], turn: 0 }, { kind: 'block', at: [4, 5, 0], turn: 0 }]), 2, {}, (w) => expect(w.middle(1)[1]).toBeCloseTo(0.1, 1));
-  expect(parts.plate.mass).toBeGreaterThan(parts.block.mass);
+});
+
+const base: Placed = { kind: 'plate', at: [0, 0, 0], turn: 0 };
+/** The speed at which the push left over only just covers the rubbing. */
+const topSpeed = (gear: keyof typeof gears): number => (cell.volts - (spec.drag * spec.ohms) / spec.strength) / (spec.strength * gears[gear]);
+
+it.each(['fast', 'middle', 'strong'] as const)('turns a light load at full speed and stays cool in %s gear', (gear) => {
+  run(machine([base, motor({ gear }), { kind: 'block', at: [0, 2, 0], turn: 0 }, { ...battery, at: [-2, 1, 1] }], [[1, 3]]), 30, {}, (w) => {
+    expect(w.speeds[1]).toBeCloseTo(topSpeed(gear), 0);
+    expect(w.temps[1]).toBeLessThan(30);
+  });
+});
+
+it('turns a bare shaft too', () => {
+  run(machine([base, motor(), { ...battery, at: [-2, 1, 1] }], [[1, 2]]), 2, {}, (w) => expect(w.speeds[1]).toBeCloseTo(topSpeed('middle'), 0));
+});
+
+it('turns the same whichever of two ends was put on first', () => {
+  const down = at([1, 0, 0], [0, -1, 0]);
+  const facing: Placed[] = [motor(), { kind: 'axle', at: [0, 2, 0], turn: down }];
+  const speed = (list: Placed[]): number => {
+    const i = list.findIndex((p) => p.kind === 'motor');
+    return run(machine([base, { ...battery, at: [-2, 1, 1] }, ...list], [[1, i + 2]]), 1, {}, (w) => w.speeds[i + 2]!);
+  };
+  expect(speed(facing)).toBeGreaterThan(5);
+  expect(speed([...facing].reverse())).toBeCloseTo(speed(facing), 3);
+});
+
+it('leaves free wheels where they stand', () => {
+  const side = (z: number): Placed[] => [-2, 2].flatMap((x): Placed[] => {
+    const turn = at([1, 0, 0], [0, 0, z]);
+    return [{ kind: 'axle', at: [x, 1, z * 2], turn }, { kind: 'wheel', at: [x, 1, z * 3], turn }];
+  });
+  run(machine([{ ...base, at: [0, 1, 0] }, ...side(1), ...side(-1)]), 20, {}, (w) => expect(Math.abs(w.middle(0)[0] + 3.4)).toBeLessThan(0.1));
+});
+
+it('says when something fell off the edge', () => {
+  run(car, 1, {}, (w) => expect(w.lost).toBe(false));
+  // Out of the door, then a quarter turn and off the side.
+  const w = new World(car);
+  while (w.seconds < 40 && !w.lost) w.step((i) => (i === LEFT ? 1 : i === RIGHT ? (w.middle(0)[0] > 2 && Math.abs(heading(w)[2]) < 0.9 ? -1 : 1) : 0));
+  expect(w.lost).toBe(true);
+  w.free();
 });

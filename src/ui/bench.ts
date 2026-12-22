@@ -1,18 +1,16 @@
 import type { Blueprint, Placed } from '../sim/blueprint';
-import { keyPairs, MOST_PARTS, nothing } from '../sim/blueprint';
-import type { Spot } from '../sim/build';
-import { openFaces, waysToPlace } from '../sim/build';
+import { keyPairs, MOST_CABLES, MOST_PARTS, nothing } from '../sim/blueprint';
+import type { Spot, Way } from '../sim/build';
+import { openFaces, waysFor, waysToPlace } from '../sim/build';
 import type { Gear, Kind } from '../sim/parts';
 import { gears, kinds, parts } from '../sim/parts';
 import * as examples from '../examples';
 import { others as otherLanguages, switchTo, text } from '../i18n';
 import type { Stage } from '../view/stage';
-import { el, svg } from './dom';
+import { el, isTap, svg } from './dom';
 
 type Hand = Kind | 'cable';
 
-/** A press that moves further than this looks around, or drags a part off the shelf. */
-const DRAG_PIXELS = 6;
 /** A finger hides what it holds, so the part is held above it. */
 const FINGER_PIXELS = 56;
 
@@ -26,12 +24,16 @@ export class Bench {
   private readonly shelf = new Map<Hand, HTMLButtonElement>();
   private readonly past: Blueprint[] = [];
   private hand: Hand | null = null;
-  /** Which of the ways round to try, counted by pressing R. */
+  /** Which of the ways round to try, and how far along to slide it, counted by pressing R and T. */
   private way = 0;
+  private slide = 0;
   private spot: Spot | null = null;
   private selected: number | null = null;
   /** The part put on last can still be turned where it is. */
-  private latest: { spot: Spot; way: number } | null = null;
+  private latest: Way | null = null;
+  /** Where the arrow keys were last. */
+  private lastSpot: Spot | null = null;
+  private lastPart: number | null = null;
   private cableFrom: number | null = null;
 
   constructor(
@@ -44,7 +46,7 @@ export class Bench {
     const clear = el('button', { className: 'plain', type: 'button' }, text.clear);
     clear.addEventListener('click', () => this.set(nothing));
     this.undoButton.addEventListener('click', () => this.undo());
-    // These come and go, so a click leaves the focus where it was.
+    // A click leaves the focus where it was: these come and go, and Enter is for the power.
     for (const b of [clear, this.undoButton]) b.addEventListener('mousedown', (e) => e.preventDefault());
 
     const samples = (['car', 'walker', 'sweeper'] as const).map((id) => {
@@ -94,6 +96,7 @@ export class Bench {
       : el('img', { src: this.stage.pictures[hand], alt: '', width: 88, height: 88, draggable: false });
     const name = hand === 'cable' ? text.cable : text.part[hand];
     const b = el('button', { type: 'button', className: `item ${hand}`, title: hand === 'cable' ? text.cableFrom : text.about[hand] }, picture, el('span', {}, name));
+    b.addEventListener('mousedown', (e) => e.preventDefault());
     b.addEventListener('click', () => this.take(this.hand === hand ? null : hand));
     if (hand !== 'cable') b.addEventListener('pointerdown', (e) => this.dragOff(e, hand));
     this.shelf.set(hand, b);
@@ -108,7 +111,7 @@ export class Bench {
     const lifted = (m: PointerEvent): number => m.clientY - (m.pointerType === 'touch' ? FINGER_PIXELS : 0);
     const move = (m: PointerEvent): void => {
       if (m.pointerId !== e.pointerId) return;
-      if (!dragging && Math.hypot(m.clientX - start.x, m.clientY - start.y) < DRAG_PIXELS) return;
+      if (!dragging && isTap(start, m)) return;
       if (!dragging) this.take(kind);
       dragging = true;
       this.point(this.overBoard(m) ? null : this.stage.spotAt(this.blueprint.parts, m.clientX, lifted(m)));
@@ -152,7 +155,7 @@ export class Bench {
     });
     canvas.addEventListener('pointercancel', () => (press = null));
     canvas.addEventListener('pointerup', (e) => {
-      const tapped = press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_PIXELS;
+      const tapped = press?.id === e.pointerId && isTap(press, e);
       press = null;
       if (tapped && !this.root.inert) this.click(this.stage.spotAt(this.blueprint.parts, e.clientX, e.clientY));
     });
@@ -171,8 +174,9 @@ export class Bench {
         this.undo();
       } else if (e.ctrlKey || e.metaKey || e.altKey) return;
       else if (e.key === 'Escape') this.take(null);
-      else if (e.code === 'KeyR') this.turn();
-      else if (e.key === 'Delete' || e.key === 'Backspace') this.takeOff();
+      else if (e.code === 'KeyR') e.repeat || this.adjust('way');
+      else if (e.code === 'KeyT') e.repeat || this.adjust('slide');
+      else if (e.key === 'Delete' || e.key === 'Backspace') e.repeat || this.takeOff();
       else if (document.activeElement === canvas) this.walk(e);
     });
   }
@@ -185,10 +189,15 @@ export class Bench {
       e.preventDefault();
       if (this.hand && this.hand !== 'cable') {
         const faces = openFaces(all);
-        const now = faces.findIndex((f) => this.spot && f.cell.join() === this.spot.cell.join() && f.out.join() === this.spot.out.join());
-        this.point(faces[(now + step + faces.length) % faces.length] ?? null);
+        const last = this.spot ?? this.lastSpot;
+        const now = last ? faces.findIndex((f) => f.cell.join() === last.cell.join() && f.out.join() === last.out.join()) : -1;
+        if (now < 0 && last) {
+          // That face is covered now, so go on from the nearest one left.
+          const far = (f: Spot): number => Math.hypot(...f.cell.map((n, i) => n - last.cell[i]!));
+          this.point(faces.reduce((a, b) => (far(b) < far(a) ? b : a)));
+        } else this.point(faces[(now + step + faces.length) % faces.length] ?? null);
       } else if (all.length > 0) {
-        const now = this.selected ?? (step > 0 ? -1 : 0);
+        const now = this.selected ?? this.lastPart ?? (step > 0 ? -1 : 0);
         this.select((now + step + all.length) % all.length);
       }
     } else if (e.key === 'Enter' && this.hand) {
@@ -213,35 +222,38 @@ export class Bench {
   private take(hand: Hand | null, keepSelected = false): void {
     this.hand = hand;
     this.way = 0;
+    this.slide = 0;
     this.spot = null;
     this.cableFrom = null;
     this.stage.hold(null);
     for (const [k, b] of this.shelf) b.setAttribute('aria-pressed', String(k === hand));
-    this.root.classList.toggle('holding', hand !== null);
     if (!keepSelected || hand) this.select(null);
     if (hand === 'cable') this.say(text.cableFrom);
     else if (hand) this.say(`${text.part[hand]}. ${text.about[hand]} ${text.putOn}`);
   }
 
-  private ways(spot: Spot, kind: Kind, all = this.blueprint.parts): Placed[] {
-    return waysToPlace(all, kind, spot.cell, spot.out);
+  /** The part as R and T have it, or null when nothing at that spot would hold it. */
+  private fit(spot: Spot, kind: Kind, way: number, slide: number, all = this.blueprint.parts): Placed | null {
+    const ways = waysToPlace(all, kind, spot.cell, spot.out);
+    const places = ways[way % ways.length];
+    return places?.[slide % places.length] ?? null;
   }
 
   /** Shows the part in hand where it would go. */
   private point(spot: Spot | null): void {
     if (!this.hand || this.hand === 'cable') return;
     this.spot = spot;
-    const ways = spot ? this.ways(spot, this.hand) : [];
-    this.stage.hold(ways[this.way % ways.length] ?? null);
-    this.say(spot && ways.length === 0 ? text.cantHold : `${text.part[this.hand]}. ${text.about[this.hand]} ${text.putOn}`);
+    if (spot) this.lastSpot = spot;
+    const p = spot && this.fit(spot, this.hand, this.way, this.slide);
+    this.stage.hold(p);
+    this.say(spot && !p ? text.cantHold : `${text.part[this.hand]}. ${text.about[this.hand]} ${text.putOn}`);
   }
 
   private putOn(): void {
-    const { hand, spot, way } = this;
+    const { hand, spot, way, slide } = this;
     if (!hand || hand === 'cable' || !spot) return;
     if (this.blueprint.parts.length >= MOST_PARTS) return this.say(text.full);
-    const ways = this.ways(spot, hand);
-    const p = ways[way % ways.length];
+    const p = this.fit(spot, hand, way, slide);
     if (!p) return this.say(text.cantHold);
     // The next lever answers to keys no other lever has, while there are any.
     if (p.kind === 'lever') {
@@ -251,15 +263,15 @@ export class Bench {
     const { parts: all, cables } = this.blueprint;
     this.set({ v: 3, parts: [...all, p], cables });
     this.select(all.length);
-    this.latest = { spot, way };
-    // Until the pointer moves on, R turns the part just put on.
+    this.latest = { spot, way, slide };
+    // Until the pointer moves on, R and T move the part just put on.
     this.spot = null;
   }
 
-  /** Turns the part in hand, or else the one put on last or picked. */
-  private turn(): void {
+  /** Turns the part in hand or slides it along, or else the one put on last or picked. */
+  private adjust(by: 'way' | 'slide'): void {
     if (this.hand && this.hand !== 'cable' && this.spot) {
-      this.way++;
+      this[by]++;
       this.point(this.spot);
       return;
     }
@@ -268,24 +280,17 @@ export class Bench {
     const { parts: all, cables } = this.blueprint;
     const p = all[i]!;
     const rest = all.filter((_, j) => j !== i);
-    const latest = this.latest;
-    if (latest) {
-      const ways = this.ways(latest.spot, p.kind, rest);
-      if (ways.length < 2) return;
-      const way = (latest.way + 1) % ways.length;
-      const now = { ...p, at: ways[way]!.at, turn: ways[way]!.turn };
-      this.set({ v: 3, parts: all.map((o, j) => (j === i ? now : o)), cables });
+    // By the face it was put on, or else whichever face that holds it leaves it a choice.
+    for (const from of [...(this.latest ? [this.latest] : []), ...waysFor(rest, p)]) {
+      const now = { ...from, [by]: from[by] + 1 };
+      const next = this.fit(now.spot, p.kind, now.way, now.slide, rest);
+      if (!next || (next.turn === p.turn && next.at.join() === p.at.join())) continue;
+      this.set({ v: 3, parts: all.map((o, j) => (j === i ? { ...o, at: next.at, turn: next.turn } : o)), cables });
       this.select(i);
-      this.latest = { spot: latest.spot, way };
+      this.latest = now;
       return;
     }
-    // Picked later on: by whichever face holds it now, starting from the way round it has.
-    for (const spot of openFaces(rest)) {
-      const way = this.ways(spot, p.kind, rest).findIndex((w) => w.turn === p.turn && w.at.join() === p.at.join());
-      if (way < 0) continue;
-      this.latest = { spot, way };
-      return this.turn();
-    }
+    this.say(text.onlyWay);
   }
 
   private takeOff(): void {
@@ -305,15 +310,18 @@ export class Bench {
     const from = this.cableFrom;
     if (from === null || from === part) {
       this.cableFrom = from === null ? part : null;
+      this.lastPart = part;
       this.stage.mark(from === null ? [p] : []);
       return this.say(from === null ? text.cableTo : text.cableFrom);
     }
     const pair: [number, number] = [Math.min(from, part), Math.max(from, part)];
     const { cables } = this.blueprint;
     const rest = cables.filter((c) => c.join() !== pair.join());
+    if (rest.length === cables.length && cables.length >= MOST_CABLES) return this.say(text.full);
     this.set({ ...this.blueprint, cables: rest.length < cables.length ? rest : [...cables, pair] });
     // Ready for the next one from the same place, since a lever often feeds several motors.
     this.cableFrom = from;
+    this.lastPart = part;
     this.stage.mark([this.blueprint.parts[from]!]);
     this.say(text.cableTo);
   }
@@ -346,11 +354,15 @@ export class Bench {
 
   private select(i: number | null): void {
     this.selected = i;
+    if (i !== null) this.lastPart = i;
     this.latest = null;
     const p = i === null ? null : this.blueprint.parts[i]!;
     this.stage.mark(p ? [p] : []);
     this.options.replaceChildren(...(p ? this.optionsFor(p) : []));
-    if (this.hand === 'cable') return;
+    if (this.hand === 'cable') {
+      const next = this.cableFrom === null ? text.cableFrom : text.cableTo;
+      return this.say(p ? `${text.part[p.kind]}. ${next}` : next);
+    }
     this.say(p ? `${text.part[p.kind]}. ${text.about[p.kind]}` : text.howTo);
   }
 
@@ -385,7 +397,9 @@ export class Bench {
       nodes.push(choice(text.keys, keyPairs.map((pair, i) => [pair.split('').join(' '), p.keys === i, { keys: i }])));
       nodes.push(choice(text.stays, [[text.stays, p.stays === true, { stays: !p.stays }]]));
     }
-    nodes.push(button(text.turn, () => this.turn()), button(text.takeOff, () => this.takeOff()));
+    nodes.push(button(text.turn, () => this.adjust('way')));
+    if (p.kind === 'beam' || p.kind === 'plate' || p.kind === 'battery') nodes.push(button(text.slide, () => this.adjust('slide')));
+    nodes.push(button(text.takeOff, () => this.takeOff()));
     return nodes;
   }
 }

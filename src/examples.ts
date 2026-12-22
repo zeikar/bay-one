@@ -1,11 +1,10 @@
 import type { Blueprint, Placed } from './sim/blueprint';
 import type { Vec } from './sim/grid';
-import { directions, same, turns } from './sim/grid';
+import { directions, same } from './sim/grid';
 
 // Machines to take apart. Nothing in the simulation knows what any of them is.
 
 const up = (y: Vec, spin = 0): number => directions.findIndex((d) => same(d, y)) * 4 + spin;
-const along = (x: Vec, y: Vec = [0, 1, 0]): number => turns.findIndex((t) => same(t.x, x) && same(t.y, y));
 const LEFT: Vec = [0, 0, -1];
 const RIGHT: Vec = [0, 0, 1];
 
@@ -51,4 +50,3 @@ export const sweeper: Blueprint = {
   ],
   cables: [...car.cables, [1, 15], [13, 15]],
 };
-export { along };

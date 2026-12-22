@@ -45,12 +45,3 @@ export function tube(from: Point, to: Point, radius: number, material: THREE.Mat
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());
   return m;
 }
-
-/** Frees the GPU memory of everything under `root`. */
-export function dispose(root: THREE.Object3D): void {
-  root.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    (o.geometry as THREE.BufferGeometry).dispose();
-    for (const m of [o.material].flat() as THREE.Material[]) m.dispose();
-  });
-}
