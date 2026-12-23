@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-// VISION.md: the simulation knows nothing about the screen, so it can move to a server or another client.
+// VISION.md: the simulation knows nothing about the screen.
 it('the simulation imports only itself and the physics engine', () => {
   const files = import.meta.glob<string>(['./sim/*.ts', '!./sim/*.test.ts'], { query: '?raw', import: 'default', eager: true });
   expect(Object.keys(files).length).toBeGreaterThan(0);

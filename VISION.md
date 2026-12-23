@@ -2,7 +2,7 @@
 
 > A garage where you build machines out of a few simple parts that really affect each other, and switch them on.
 
-A bay is the space in a garage where one machine stands. This is the first one. The long-term dream is a world in the spirit of a certain movie's virtual universe: a place where people make a living by being good at something. It starts with one garage, because a garage is the only piece of that world that is fun alone.
+A bay is the space in a garage where one machine stands. This game is that garage and the yard outside it. It began as the first room of a much larger virtual world, but that world is a project of its own now, and nothing here is built for its sake. Bay One only has to be a good place to build a machine and watch it go.
 
 ## The question this version answers
 
@@ -47,26 +47,22 @@ Eight and a cable: block, beam, plate, axle, wheel, motor, battery, lever.
 
 Cause and effect must hold even where the numbers are simplified: what the player changed is what changed the result, and the same machine run the same way always does the same thing.
 
-## Three rules kept for later
+## Two rules to keep
 
-- **The simulation knows nothing about the screen.** It can move to a server, where it becomes the one true record of the world, or be ported behind a Unity client for VR.
-- **Deep in the bay, shallow in the world.** A street full of machines can't all be simulated in full. The bay works out what a machine can do, and the world will use that summary.
-- **A machine is a blueprint, saved as JSON.** Blueprints are what people will share, take apart and one day trade, and what an AI can design.
+- **The simulation knows nothing about the screen.** It can be tested without one, and the same machine run the same way always does the same thing.
+- **A machine is a blueprint, saved as JSON.** Blueprints are what people share and take apart.
 
 ## How it grows
 
 Each step waits until the one before it is fun.
 
-1. **The garage.** Build a machine, switch it on, fix it.
-2. **Jobs.** A machine comes in with a complaint ("it stops on every hill") and you find the cause. Because parts really affect each other, a fault is just a bad value in a good blueprint, with no script behind it.
-3. **Other garages.** Swap blueprints and take apart what someone else built.
-4. **A street.** Garages buy and sell parts. The first server appears here.
-5. **A town, then planets.** Somewhere around here you put on a headset and use your hands.
-
-From step 4 on, scarcity is what makes people need each other. If anyone can have anything by asking for it, nobody needs a mechanic.
+1. **Nothing in the way.** A machine is never lost, it says why it doesn't work, and changing it is as easy as building it.
+2. **Machines that hold.** Arms that stay where they are put, and something in the yard to lift.
+3. **New parts,** as players miss them.
+4. **Swapping machines.** Short links, and other people's machines to take apart.
 
 Something large stands under a sheet in the corner of the garage. It is the last thing anyone will finish building here.
 
 ## Not yet
 
-VR, multiplayer, an economy, world models, accounts, an editor for making new parts. The browser is for finding out quickly whether building is fun; Unity comes when hands matter.
+Broken machines to repair for someone else, VR, multiplayer, an economy, accounts, an editor for making new parts.
