@@ -107,6 +107,8 @@ export class World {
   shorted = false;
   /** The whole machine got over the gap in the road, and stayed there for a second. */
   crossed = false;
+  /** It was over the gap whole, but not for long enough. */
+  slipped = false;
   /** Something fell off the edge of the yard. */
   lost = false;
   /** How far the whole build was lowered to stand on the floor, in metres. */
@@ -297,6 +299,7 @@ export class World {
       this.along[i] = x;
       all &&= this.passed.has(i) && y > ramp.height;
     });
+    this.slipped ||= !all && this.across > 0;
     this.across = all ? this.across + LOOK * DT : 0;
     this.crossed = this.across >= 1;
   }

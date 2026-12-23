@@ -16,10 +16,11 @@ export class Garage {
   private readonly side = new THREE.Group();
   private readonly door = new THREE.Group();
   private readonly roof = new THREE.Group();
+  private readonly lamp = new THREE.Group();
 
   constructor() {
     const { root, behind, side, door, roof } = this;
-    root.add(behind, side, door, roof);
+    root.add(behind, side, door, roof, this.lamp);
     const depth = FRONT_Z - BACK_Z;
     const midZ = (FRONT_Z + BACK_Z) / 2;
     const wall = paint(palette.wall);
@@ -57,8 +58,13 @@ export class Garage {
     this.behind.visible = camera.z > BACK_Z;
     this.side.visible = camera.x > BACK_X - 0.2;
     this.roof.visible = camera.y < HEIGHT - 0.2;
-    const overDoor = target.x > -1 && camera.x < target.x && camera.y > DOOR_HEIGHT - 0.3;
-    this.door.visible = (camera.x < 0.2 || camera.z > FRONT_Z || camera.y > HEIGHT) && !overDoor;
+    // It hangs right over the machine.
+    this.lamp.visible = camera.y < 3;
+    // Up by the roll of the door it is in the way both of a machine outside and of one still in the bay.
+    const overDoor = camera.y > DOOR_HEIGHT - 0.3 && (target.x > -1 ? camera.x < target.x : camera.x > target.x);
+    // From the road side it would hide a machine that is still in the bay.
+    const fromRoad = target.x > 0 && (camera.z > FRONT_Z || camera.y > HEIGHT);
+    this.door.visible = (camera.x < 0.2 || fromRoad) && !overDoor;
   }
 
   /** 0 is shut, 1 is open: the slats go up and vanish into the roll. */
@@ -128,13 +134,13 @@ export class Garage {
 
   private addLamp(x: number): void {
     const z = -0.4;
-    this.roof.add(tube([x, HEIGHT, z], [x, 3.75, z], 0.012, paint(palette.rubber)));
+    this.lamp.add(tube([x, HEIGHT, z], [x, 3.75, z], 0.012, paint(palette.rubber)));
     const shade = paint(palette.deepGreen);
     shade.side = THREE.DoubleSide;
-    this.roof.add(mesh(new THREE.CylinderGeometry(0.07, 0.4, 0.26, 28, 1, true), shade, x, 3.65, z));
+    this.lamp.add(mesh(new THREE.CylinderGeometry(0.07, 0.4, 0.26, 28, 1, true), shade, x, 3.65, z));
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff3cf }));
     bulb.position.set(x, 3.56, z);
-    this.roof.add(bulb);
+    this.lamp.add(bulb);
     const light = new THREE.PointLight(0xffe2ad, 26, 9, 1.7);
     light.position.set(x, 3.4, z + 0.3);
     this.root.add(light);

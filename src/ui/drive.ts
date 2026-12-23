@@ -108,6 +108,7 @@ export class Drive {
       if (!this.told.has(`burnt ${i}`)) this.tell(`burnt ${i}`, text.burnt[why]);
     }
     if (world.unplugged.size > 0) this.tell('unplugged', text.unplugged);
+    if (world.slipped && !world.crossed) this.tell('slipped', text.slipped);
     if (world.lost) this.tell('lost', text.lost);
     if (world.shorted) this.tell('shorted', text.shorted);
     if (charges.length > 0 && charge === 0) this.tell('flat', text.flat);

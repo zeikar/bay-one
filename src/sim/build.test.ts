@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { car, grabber, sweeper, walker } from '../examples';
 import type { Placed } from './blueprint';
-import { canStand, contacts, openFaces, pick, STAND, waysFor, waysToPlace } from './build';
+import { canStand, contacts, movedTo, openFaces, pick, STAND, waysFor, waysToPlace } from './build';
 import type { Vec } from './grid';
 import { turns } from './grid';
 
@@ -103,5 +103,24 @@ describe('pointing', () => {
     expect(openFaces([block([0, 5, 0])])).toHaveLength(6);
     expect(openFaces([block([0, 5, 0]), block([1, 5, 0])])).toHaveLength(10);
     expect(openFaces([{ kind: 'wheel', at: [0, 5, 0], turn: 0 }])).toHaveLength(2);
+  });
+});
+
+describe('which way a new motor turns', () => {
+  const on = (side: Vec): Placed => waysToPlace([block([0, 5, 0])], 'motor', side.map((n, i) => n + [0, 5, 0][i]!) as unknown as Vec, side)[0]![0]!;
+
+  it('gives wheels on both sides of a machine the same way to go, as the examples have it', () => {
+    expect(on([0, 0, 1]).reversed).toBe(true);
+    expect(on([0, 0, -1]).reversed).toBe(false);
+    for (const { parts } of [car, walker]) for (const p of parts) if (p.kind === 'motor') expect(p.reversed).toBe(axisOf(p)[2] > 0);
+    for (const side of [[1, 0, 0], [0, 1, 0]] as Vec[]) expect(on(side).reversed).not.toBe(on(side.map((n) => -n) as unknown as Vec).reversed);
+  });
+
+  it('stays the same when it is moved to the other side, with what the player set', () => {
+    const [near, far] = [on([0, 0, 1]), on([0, 0, -1])];
+    expect(movedTo({ ...near, gear: 'fast' }, far)).toEqual({ ...far, gear: 'fast' });
+    expect(movedTo({ ...near, reversed: false }, far).reversed).toBe(true);
+    expect(movedTo(movedTo(near, far), near)).toEqual(near);
+    expect(movedTo(block([0, 0, 0]), block([1, 0, 0]))).toEqual(block([1, 0, 0]));
   });
 });

@@ -526,9 +526,18 @@ button {
     font-size: 1.5rem;
   }
 
-  .note,
-  .details {
+  .note {
     font-size: 0.9375rem;
+  }
+
+  /* In two rows, or it covers the machine. */
+  .details {
+    gap: 0.3rem;
+  }
+
+  .details .plain {
+    padding-inline: 0.4rem;
+    font-size: 0.875rem;
   }
 
   .samples,

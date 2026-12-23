@@ -48,11 +48,13 @@ export class Stage {
   private readonly outlines: (THREE.LineSegments | THREE.Mesh)[] = [];
   private bricks: Brick[] = [];
   private cables: { cable: Cable; ends: [Socket, Socket] }[] = [];
-  private held: { root: THREE.Group; kind: Kind } | null = null;
+  private held: { root: THREE.Group; look: string } | null = null;
   private untilPuff = 0;
   /** Pixels at the bottom of the window covered by the board. */
   private covered = 0;
   private followed: THREE.Vector3 | null = null;
+  /** Where the camera was when the machine went out. */
+  private left: { at: THREE.Vector3; to: THREE.Vector3; aspect: number } | null = null;
   private away = 0;
   /** How far round the camera goes meanwhile. */
   private swing = { theta: 0, phi: 0 };
@@ -91,7 +93,7 @@ export class Stage {
     this.goHome();
   }
 
-  /** Back to the bay, seen from the front corner. */
+  /** Back to the bay, seen from the front corner, high enough to see past the wheels. */
   goHome(): void {
     this.followed = null;
     const box = new THREE.Box3().setFromObject(this.machine);
@@ -99,7 +101,15 @@ export class Stage {
     this.controls.target.set(x, 0.62, ORIGIN[2]);
     // A narrow window or a big machine needs to stand further back.
     const back = Math.max(1, 1.15 / this.camera.aspect) * Math.max(1, size / 2);
-    this.camera.position.set(x + 1.35 * back, 0.62 + 1.3 * back, 3.5 * back);
+    this.camera.position.set(x + 1.9 * back, 0.62 + 2.55 * back, 2.45 * back);
+  }
+
+  /** Back to the bay, seen from where the player last looked at it. */
+  comeBack(): void {
+    if (!this.left || Math.abs(this.left.aspect - innerWidth / innerHeight) > 0.01) return this.goHome();
+    this.followed = null;
+    this.camera.position.copy(this.left.at);
+    this.controls.target.copy(this.left.to);
   }
 
   showBuild(b: Blueprint): void {
@@ -107,7 +117,7 @@ export class Stage {
     for (const { copper } of this.bricks) copper?.dispose();
     for (const { cable } of this.cables) cable.dispose();
     this.machine.clear();
-    this.bricks = b.parts.map((p) => brick(p.kind));
+    this.bricks = b.parts.map(brick);
     b.parts.forEach((p, i) => {
       const { root } = this.bricks[i]!;
       root.position.set(...cellMiddle(p.at));
@@ -188,33 +198,35 @@ export class Stage {
 
   /** Shows a part where it would go. */
   hold(p: Placed | null): void {
-    if (this.held && this.held.kind !== p?.kind) {
+    const look = `${p?.kind} ${p?.gear} ${p?.reversed}`;
+    if (this.held && this.held.look !== look) {
       this.scene.remove(this.held.root);
       this.held.root.traverse((o) => o instanceof THREE.Mesh && (o.material as THREE.Material).dispose());
       this.held = null;
     }
     if (!p) return;
     if (!this.held) {
-      this.held = { root: ghost(p.kind), kind: p.kind };
+      this.held = { root: ghost(p), look };
       this.scene.add(this.held.root);
     }
     this.held.root.position.set(...cellMiddle(p.at));
     this.held.root.quaternion.copy(quaternionOf(p.turn));
   }
 
-  /** Draws a box around each of these parts. */
-  mark(marked: readonly Placed[]): void {
+  /** Draws a box around each of these parts, and one in a warning colour around those that lack something. */
+  mark(marked: readonly Placed[], lacking: readonly Placed[] = []): void {
     for (const o of this.outlines.splice(0)) {
       this.scene.remove(o);
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
     }
-    for (const p of marked) {
+    for (const p of [...marked, ...lacking]) {
+      const color = marked.includes(p) ? 0xffffff : 0xff4a26;
       const bounds = new THREE.Box3().setFromPoints(cellsOf(p).map((c) => vector(cellMiddle(c)))).expandByScalar(CELL / 2 + 0.012);
       const size = bounds.getSize(new THREE.Vector3());
       const shape = new THREE.BoxGeometry(size.x, size.y, size.z);
-      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(shape), new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }));
-      const glow = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false }));
+      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(shape), new THREE.LineBasicMaterial({ color, depthTest: false }));
+      const glow = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false }));
       for (const o of [glow, lines]) {
         o.renderOrder = 1;
         bounds.getCenter(o.position);
@@ -279,6 +291,7 @@ export class Stage {
       this.controls.target.add(step);
       this.camera.position.add(step);
     } else {
+      this.left = { at: this.camera.position.clone(), to: this.controls.target.clone(), aspect: this.camera.aspect };
       this.followed = now;
       this.away = 1;
       // Behind the machine, so that its left is on the left and the road is ahead.

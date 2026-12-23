@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec } from '../sim/grid';
 import { add, directions, key } from '../sim/grid';
-import type { Kind } from '../sim/parts';
+import type { Placed } from '../sim/blueprint';
+import type { Gear, Kind } from '../sim/parts';
 import { CELL, parts, WHEEL_RADIUS } from '../sim/parts';
 import { mesh, paint, palette } from './shapes';
 
@@ -30,6 +31,7 @@ const paints = {
   green: paint(0x2f7a55, 0, 0.5),
   rubber: paint(palette.rubber, 0, 0.95),
   knob: paint(0xc9321f, 0, 0.35),
+  arrows: paint(0xffffff, 0, 0.7),
 };
 
 const tile = (inset = 0.003): THREE.BufferGeometry => new RoundedBoxGeometry(CELL - inset, CELL - inset, CELL - inset, 2, 0.014);
@@ -91,7 +93,28 @@ function spindle(): THREE.Object3D {
   return shaft;
 }
 
-export function brick(kind: Kind): Brick {
+/** How many arrows a motor wears: the faster its gear, the more. The one that holds has a bar in front of its arrow. */
+const ARROWS: Record<Gear, number> = { fast: 3, middle: 2, strong: 1, holding: 1 };
+
+/** Arrows round the sides of a motor, the way it turns when its lever is pushed forwards. */
+function arrows(gear: Gear, reversed: boolean): THREE.BufferGeometry {
+  const [tall, thick, step] = [0.068, 0.034, 0.054];
+  const shape = (points: [number, number][]): THREE.BufferGeometry => new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))));
+  const count = ARROWS[gear];
+  const flat = Array.from({ length: count }, (_, i) => {
+    const x = (i - (count - 1) / 2) * step - tall / 4 - thick / 2;
+    return shape([[x, -tall], [x + thick, -tall], [x + thick + tall / 2, 0], [x + thick, tall], [x, tall], [x + tall / 2, 0]]);
+  });
+  if (gear === 'holding') flat.push(shape([[0.048, -tall], [0.048 + thick, -tall], [0.048 + thick, tall], [0.048, tall]]));
+  const side = mergeGeometries(flat);
+  // Turned over, they point the other way.
+  if (reversed) side.rotateZ(Math.PI);
+  // Below the steel plate, and over the bolt hole, or a single one would be lost behind it.
+  side.translate(0, -0.024, HALF + 0.0008);
+  return mergeGeometries([0, 1, 2, 3].map((i) => side.clone().rotateY((i * Math.PI) / 2)));
+}
+
+export function brick({ kind, gear = 'middle', reversed = false }: Pick<Placed, 'kind' | 'gear' | 'reversed'>): Brick {
   const root = new THREE.Group();
   const none = { root, copper: null, shaft: null, stick: null };
   const { cells } = parts[kind];
@@ -121,6 +144,7 @@ export function brick(kind: Kind): Brick {
       const shaft = spindle();
       const copper = paint(palette.copper, 0.5, 0.42);
       root.add(mesh(body, copper), mesh(holes, paints.dark), shaft);
+      root.add(mesh(once(`arrows ${gear} ${reversed}`, () => arrows(gear, reversed)), paints.arrows));
       root.add(mesh(once('faceplate', () => new RoundedBoxGeometry(CELL - 0.012, 0.05, CELL - 0.012, 2, 0.01)), paints.steel, 0, HALF - 0.023, 0));
       return { ...none, copper, shaft };
     }
@@ -136,8 +160,8 @@ export function brick(kind: Kind): Brick {
 }
 
 /** A see-through copy to show where a part would go. */
-export function ghost(kind: Kind): THREE.Group {
-  const { root } = brick(kind);
+export function ghost(p: Placed): THREE.Group {
+  const { root } = brick(p);
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const m = (o.material as THREE.MeshStandardMaterial).clone();
@@ -201,7 +225,7 @@ export function portraits(renderer: THREE.WebGLRenderer, all: readonly Kind[]): 
   renderer.setSize(size, size, false);
   renderer.setClearColor(0, 0);
   const taken = all.map((kind): [Kind, string] => {
-    const { root, copper } = brick(kind);
+    const { root, copper } = brick({ kind });
     // Standing the way it would on a machine.
     if (kind === 'wheel' || kind === 'motor' || kind === 'axle') root.rotation.set(Math.PI / 2, 0, kind === 'wheel' ? 0 : -0.9);
     scene.add(root);

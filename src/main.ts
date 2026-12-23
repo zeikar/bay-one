@@ -134,7 +134,7 @@ async function open(): Promise<void> {
     stage!.setCovered(bench.board.offsetHeight);
     stage!.garage.openDoor(0);
     stage!.showBuild(blueprint);
-    stage!.goHome();
+    stage!.comeBack();
   }
 
   bench.link.addEventListener('click', () => {

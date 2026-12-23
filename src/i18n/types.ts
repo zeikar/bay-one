@@ -16,7 +16,11 @@ export interface Strings {
   howTo: string;
   /** With a part in hand. */
   putOn: string;
+  needsCable: string;
   turnKey: string;
+  /** How to empty the hand, by keyboard and by finger. */
+  putAwayKey: string;
+  putAwayTap: string;
   slideKey: string;
   cantHold: string;
   noRoom: string;
@@ -67,7 +71,9 @@ export interface Strings {
   flat: string;
   noBattery: string;
   noLever: string;
+  /** In the bay the motors are also outlined. */
   unfed: string;
+  slipped: string;
   /** What a screen reader says of the 3D view. */
   stage: string;
   forwards: string;

@@ -113,6 +113,20 @@ function distinctTurns(kind: Kind): number[] {
 }
 
 /**
+ * Motors that face opposite ways have to run opposite ways for what they turn to go the same way round.
+ * So one of each two is put on reversed, and wheels on both sides of a machine drive it forwards.
+ */
+const facesBack = (turn: number): boolean => {
+  const [x, y, z] = rotate(turn, UP);
+  return x - y + z > 0;
+};
+
+/** A part of the machine put where `to` is, with its own settings. What it turns keeps going the same way round. */
+export function movedTo(p: Placed, { at, turn }: Placed): Placed {
+  return { ...p, at, turn, ...(p.kind === 'motor' && { reversed: (p.reversed ?? false) !== (facesBack(p.turn) !== facesBack(turn)) }) };
+}
+
+/**
  * Every way `kind` can go into `cell`, held on the side that `out` points away from: the ways round,
  * likeliest first, and for each the places it can slide along to, held nearest its middle first.
  */
@@ -127,7 +141,7 @@ export function waysToPlace(all: readonly Placed[], kind: Kind, cell: Vec, out: 
       cells
         .map((c): Placed => ({ kind, at: sub(cell, rotate(turn, c)), turn }))
         .filter((p) => faceOf(p, cell, back) !== 'blank' && canStand(all, p, at))
-        .map((p) => (kind === 'motor' ? { ...p, gear: 'middle' as const, reversed: false } : kind === 'lever' ? { ...p, keys: 0, stays: false } : p)),
+        .map((p) => (kind === 'motor' ? { ...p, gear: 'middle' as const, reversed: facesBack(p.turn) } : kind === 'lever' ? { ...p, keys: 0, stays: false } : p)),
     )
     .filter((places) => places.length > 0);
 }

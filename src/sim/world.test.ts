@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { car, grabber, sweeper, walker } from '../examples';
 import type { Blueprint, Placed } from './blueprint';
+import { waysToPlace } from './build';
 import type { Vec } from './grid';
 import { spin, turns } from './grid';
 import { battery as cell, gears, motor as spec } from './parts';
@@ -131,6 +132,18 @@ describe('the gap in the road', () => {
     expect(crosses(fast, 1.6, ahead)).toBe(true);
     expect(crosses(long, 1.2, ahead)).toBe(true);
     expect(crosses(fast, 3.6, ahead)).toBe(false);
+  });
+
+  it('is crossed by a car whose motors were all left as they are put on', () => {
+    const put = (all: Placed[], kind: 'motor' | 'wheel', cell: Vec, side: Vec): Placed => waysToPlace(all, kind, cell, side)[0]![0]!;
+    const all = car.parts.filter((p) => p.kind !== 'motor' && p.kind !== 'wheel');
+    const cables: [number, number][] = [[1, 2], [1, 3]];
+    for (const z of [-1, 1]) for (const x of [-2, 2]) {
+      cables.push([z < 0 ? 2 : 3, all.length]);
+      all.push(put(all, 'motor', [x, 3, z * 2], [0, 0, z]));
+      all.push(put(all, 'wheel', [x, 3, z * 3], [0, 0, z]));
+    }
+    expect(crosses({ v: 3, parts: all, cables }, gaps[0]!, { 2: 1, 3: 1 })).toBe(true);
   });
 
   it('counts only a machine that came over it', () => {

@@ -2,9 +2,10 @@ import type { Blueprint, Placed } from '../sim/blueprint';
 import { plug, takeOff } from '../sim/edit';
 import { keyPairs, MOST_CABLES, MOST_PARTS, nothing, weightOf } from '../sim/blueprint';
 import type { Spot, Way } from '../sim/build';
-import { gripsAt, openFaces, waysFor, waysToPlace } from '../sim/build';
+import { gripsAt, movedTo, openFaces, waysFor, waysToPlace } from '../sim/build';
 import type { Gear, Kind } from '../sim/parts';
 import { gears, HOLDING, kinds, parts } from '../sim/parts';
+import { unfed } from '../sim/power';
 import { gaps } from '../sim/yard';
 import * as examples from '../examples';
 import { others as otherLanguages, switchTo, text } from '../i18n';
@@ -13,6 +14,9 @@ import type { Stage } from '../view/stage';
 import { el, isTap, svg } from './dom';
 
 type Hand = Kind | 'cable';
+
+/** Without keys or a pointer that hovers. */
+const byFinger = (): boolean => matchMedia('(hover: none)').matches;
 
 /** Whether it can be held by more than one of its cells on the same side. */
 const slides = (kind: Kind): boolean => kind !== 'wheel' && parts[kind].cells.length > 1;
@@ -215,10 +219,18 @@ export class Bench {
       press = press || e.button !== 0 ? null : { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
     canvas.addEventListener('pointercancel', () => (press = null));
+    let tap: string | null = null;
     canvas.addEventListener('pointerup', (e) => {
-      const tapped = press?.id === e.pointerId && isTap(press, e);
+      tap = press?.id === e.pointerId && isTap(press, e) ? e.pointerType : null;
       press = null;
-      if (tapped && !this.root.inert) this.click(this.spotAt(e.clientX, e.clientY));
+    });
+    // Only now, or the click of the same tap goes on to whichever button came up under the finger.
+    canvas.addEventListener('click', (e) => {
+      if (!tap || this.root.inert) return;
+      this.click(this.spotAt(e.clientX, e.clientY));
+      // A finger points at nothing once it is lifted.
+      if (tap === 'touch') this.spot = null;
+      tap = null;
     });
     canvas.addEventListener('pointermove', (e) => {
       if (this.root.inert || e.pointerType === 'touch' || e.buttons !== 0) return;
@@ -315,6 +327,7 @@ export class Bench {
     this.stage.hold(null);
     for (const [k, b] of this.shelf) b.setAttribute('aria-pressed', String(k === hand));
     if (!keepSelected || hand) this.select(null);
+    else if (this.selected !== null) this.describe(this.selected);
     if (hand === 'cable') this.say(text.cableFrom);
     else if (hand) this.say(this.introduce(hand));
   }
@@ -325,11 +338,16 @@ export class Bench {
     this.stage.lift(null, this.rest);
   }
 
+  /** How to empty the hand. One that is moving a part has a button for it. */
+  private get putAway(): string[] {
+    return this.hand === null || this.moving !== null ? [] : [byFinger() ? text.putAwayTap : text.putAwayKey];
+  }
+
   private introduce(kind: Kind): string {
     // A finger has no keys. It gets buttons once the part is on.
-    const keys = matchMedia('(hover: none)').matches ? [] : [text.turnKey, ...(slides(kind) ? [text.slideKey] : [])];
-    const what = this.moving === null ? [text.about[kind], text.putOn] : [text.putAgain];
-    return [`${text.part[kind]}.`, ...what, ...keys].join(' ');
+    const keys = byFinger() ? [] : [text.turnKey, ...(slides(kind) ? [text.slideKey] : [])];
+    const what = this.moving === null ? [text.about[kind], ...(kind === 'motor' ? [text.needsCable] : []), text.putOn] : [text.putAgain];
+    return [`${text.part[kind]}.`, ...what, ...keys, ...this.putAway].join(' ');
   }
 
   /** The part as R and T have it, or null when nothing at that spot would hold it. */
@@ -344,7 +362,8 @@ export class Bench {
     if (!this.hand || this.hand === 'cable') return;
     this.spot = spot;
     if (spot) this.lastSpot = spot;
-    const p = spot && this.fit(spot, this.hand, this.way, this.slide);
+    const fits = spot && this.fit(spot, this.hand, this.way, this.slide);
+    const p = fits && (this.moving === null ? fits : movedTo(this.blueprint.parts[this.moving]!, fits));
     // A part being moved is still where it was until there is somewhere to put it.
     this.stage.hold(p ?? (this.moving === null ? null : this.blueprint.parts[this.moving]!));
     this.say(spot && !p ? this.refusal(spot) : this.introduce(this.hand));
@@ -379,8 +398,8 @@ export class Bench {
   }
 
   /** Puts a part somewhere else, or another way round, with its cables and settings. */
-  private shift(i: number, { at, turn }: Placed, how: Way): void {
-    this.set({ ...this.blueprint, parts: this.blueprint.parts.map((o, j) => (j === i ? { ...o, at, turn } : o)) });
+  private shift(i: number, to: Placed, how: Way): void {
+    this.set({ ...this.blueprint, parts: this.blueprint.parts.map((o, j) => (j === i ? movedTo(o, to) : o)) });
     this.select(i);
     this.latest = how;
   }
@@ -418,7 +437,7 @@ export class Bench {
     if (from === null || from === part) {
       this.cableFrom = from === null ? part : null;
       this.lastPart = part;
-      this.stage.mark(from === null ? [p] : []);
+      this.stage.mark(from === null ? [p] : [], this.lacking);
       return this.say(from === null ? `${text.part[p.kind]}. ${text.cableTo}` : text.cableFrom);
     }
     const next = plug(this.blueprint, from, part);
@@ -473,19 +492,39 @@ export class Bench {
     if (i !== null) this.lastPart = i;
     this.latest = null;
     const p = i === null ? null : this.blueprint.parts[i]!;
-    this.stage.mark(p ? [p] : []);
+    // While nothing else is going on, or a cable is in hand to put it right.
+    const lacking = this.hand === 'cable' || (this.hand === null && !p) ? this.lacking : [];
+    this.stage.mark(p ? [p] : [], lacking);
     this.options.replaceChildren(...(p ? this.optionsFor(p) : []));
     if (this.hand === 'cable') {
       const next = this.cableFrom === null ? text.cableFrom : text.cableTo;
       return this.say(p ? `${text.part[p.kind]}. ${next}` : next);
     }
-    this.say(p ? `${text.part[p.kind]}. ${p.gear === HOLDING ? text.holds : text.about[p.kind]}` : text.howTo);
+    if (!p) return this.say(lacking.length > 0 ? text.unfed : text.howTo);
+    this.describe(i!);
+  }
+
+  private describe(i: number): void {
+    const p = this.blueprint.parts[i]!;
+    const needs = unfed(this.blueprint).includes(i) ? [text.needsCable] : [];
+    this.say([`${text.part[p.kind]}.`, p.gear === HOLDING ? text.holds : text.about[p.kind], ...needs, ...this.putAway].join(' '));
+  }
+
+  /** The motors no battery reaches, once there is a battery. */
+  private get lacking(): Placed[] {
+    const all = this.blueprint.parts;
+    return all.some((p) => p.kind === 'battery') ? unfed(this.blueprint).map((i) => all[i]!) : [];
   }
 
   private button(words: string, act: () => void): HTMLButtonElement {
     const b = el('button', { type: 'button', className: 'plain' }, words);
     b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', act);
+    b.addEventListener('click', () => {
+      const focused = document.activeElement === b;
+      act();
+      // The options are made anew, and without focus the next Enter would turn the power on.
+      if (focused && !b.isConnected) ([...this.options.querySelectorAll('button')].find((o) => o.textContent === words) ?? this.canvas).focus();
+    });
     return b;
   }
 
