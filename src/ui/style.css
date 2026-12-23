@@ -131,6 +131,12 @@ button {
   padding: 0.45rem 0.8rem;
 }
 
+.plain svg {
+  display: block;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
 .plain:disabled {
   opacity: 0.55;
   cursor: default;
@@ -474,6 +480,14 @@ button {
   .drive > .plain {
     top: 0.75rem;
     right: 0.75rem;
+  }
+
+  .edits {
+    gap: 0.35rem;
+  }
+
+  .edits .plain {
+    padding-inline: 0.65rem;
   }
 
   .item img,

@@ -160,6 +160,11 @@ export interface Spot {
 
 const EDGE = 0.5;
 
+/** Whether the face behind a spot holds anything at all, room or not. */
+export function gripsAt(all: readonly Placed[], { cell, out, part }: Spot): boolean {
+  return part === null || faceOf(all[part]!, sub(cell, out), out) !== 'blank';
+}
+
 /** The first face a line of sight meets. Both ends are in cells, with whole numbers at the middle of a cell. */
 export function pick(all: readonly Placed[], from: Vec, way: Vec): Spot | null {
   let nearest = Infinity;

@@ -21,7 +21,7 @@ npm run build
 
 ## Controls
 
-**Building.** Pick a part, then click the face it goes on, or drag it there from the shelf. R turns it and T slides it along, so a beam can be held by its end. Click a part to change it or take it off (Delete). With the cable, click the two ends. Drag to look around, and Ctrl+Z (Cmd+Z on a Mac) undoes. With the keyboard, Tab to the 3D view: the arrow keys go from place to place and Enter puts the part there.
+**Building.** Pick a part, then click the face it goes on, or drag it there from the shelf. R turns it and T slides it along, so a beam can be held by its end. Click a part to change it, move it (M) or take it off (Delete). With the cable, click the two ends. Drag to look around, and Ctrl+Z (Cmd+Z on a Mac) undoes, and with Shift it redoes. With the keyboard, Tab to the 3D view: the arrow keys go from place to place and Enter puts the part there.
 
 **Running.** Each lever has two keys, one above the other: the upper one is forwards. The car's left wheels are Q and A, its right wheels E and D. Click a motor to see its numbers. Enter turns the power on, and Enter or Esc brings the machine back.
 

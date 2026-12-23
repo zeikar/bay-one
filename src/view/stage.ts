@@ -172,6 +172,12 @@ export class Stage {
     return o ? roots.indexOf(o as THREE.Group) : null;
   }
 
+  /** Leaves a part and its cables out of the picture while it is being moved. Null puts everything back. */
+  lift(part: number | null): void {
+    this.bricks.forEach(({ root }, i) => (root.visible = i !== part));
+    for (const { cable, ends } of this.cables) cable.root.visible = ends.every((e) => e.part !== part);
+  }
+
   /** Shows a part where it would go. */
   hold(p: Placed | null): void {
     if (this.held && this.held.kind !== p?.kind) {

@@ -19,16 +19,22 @@ export interface Strings {
   turnKey: string;
   slideKey: string;
   cantHold: string;
+  noRoom: string;
   onlyWay: string;
   full: string;
   examplesTitle: string;
   examples: Names<'car' | 'walker' | 'sweeper'>;
   undo: string;
+  redo: string;
   clear: string;
   start: string;
   stop: string;
   turn: string;
   slide: string;
+  move: string;
+  /** With a part of the machine in hand. */
+  putAgain: string;
+  leaveIt: string;
   takeOff: string;
   gear: string;
   gears: Names<Gear>;
