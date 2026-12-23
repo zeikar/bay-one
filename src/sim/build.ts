@@ -1,7 +1,7 @@
 import type { Placed } from './blueprint';
 import { cellsOf, filled, inBay } from './blueprint';
 import type { Vec } from './grid';
-import { add, directions, key, rotate, same, scale, sub, turns } from './grid';
+import { add, directions, dot, key, rotate, same, scale, sub, turns } from './grid';
 import type { Face, Kind } from './parts';
 import { parts } from './parts';
 
@@ -121,9 +121,12 @@ const facesBack = (turn: number): boolean => {
   return x - y + z > 0;
 };
 
-/** A part of the machine put where `to` is, with its own settings. What it turns keeps going the same way round. */
-export function movedTo(p: Placed, { at, turn }: Placed): Placed {
-  return { ...p, at, turn, ...(p.kind === 'motor' && { reversed: (p.reversed ?? false) !== (facesBack(p.turn) !== facesBack(turn)) }) };
+/**
+ * A part of the machine put where `to` is, with its own settings. `was` is what `waysToPlace` made of it where
+ * it stood: a motor the player had put on reversed stays the other way from how it would be put on.
+ */
+export function movedTo(p: Placed, was: Placed | null, { at, turn, reversed }: Placed): Placed {
+  return { ...p, at, turn, ...(p.kind === 'motor' && was && { reversed: (p.reversed ?? false) !== (was.reversed !== reversed) }) };
 }
 
 /**
@@ -135,13 +138,15 @@ export function waysToPlace(all: readonly Placed[], kind: Kind, cell: Vec, out: 
   const back = scale(out, -1);
   const reach = (c: Vec): number => Math.abs(c[0]) + Math.abs(c[1]) + Math.abs(c[2]);
   const cells = [...parts[kind].cells].sort((a, b) => reach(a) - reach(b));
+  // Held by its steel end, a motor turns its own casing and what is on that, so the other way round.
+  const motor = (p: Placed): Placed => ({ ...p, gear: 'middle', reversed: facesBack(p.turn) !== (faceOf(p, cell, back) === 'turning') });
   return [...distinctTurns(kind)]
     .sort((a, b) => rank(kind, a, out) - rank(kind, b, out) || a - b)
     .map((turn) =>
       cells
         .map((c): Placed => ({ kind, at: sub(cell, rotate(turn, c)), turn }))
         .filter((p) => faceOf(p, cell, back) !== 'blank' && canStand(all, p, at))
-        .map((p) => (kind === 'motor' ? { ...p, gear: 'middle' as const, reversed: facesBack(p.turn) } : kind === 'lever' ? { ...p, keys: 0, stays: false } : p)),
+        .map((p) => (kind === 'motor' ? motor(p) : kind === 'lever' ? { ...p, keys: 0, stays: false } : p)),
     )
     .filter((places) => places.length > 0);
 }
@@ -173,6 +178,22 @@ export interface Spot {
 }
 
 const EDGE = 0.5;
+/** A little less than a wheel's own, so that a click between two treads goes past it. In cells. */
+const WHEEL_REACH = 1.4;
+
+/** Whether a line of sight meets a wheel, and not only a corner of the cells it fills. */
+function meetsWheel({ at, turn }: Placed, from: Vec, way: Vec): boolean {
+  const axle = turns[turn]!.y;
+  const start = sub(from, at);
+  const [height, climb] = [dot(start, axle), dot(way, axle)];
+  const [off, across] = [sub(start, scale(axle, height)), sub(way, scale(axle, climb))];
+  // Between its two flat sides, where the line comes nearest to the axle.
+  const sides = Math.abs(climb) < 1e-9 ? [-Infinity, Infinity] : [(-EDGE - height) / climb, (EDGE - height) / climb];
+  const speed = dot(across, across);
+  const nearest = Math.min(Math.max(speed < 1e-9 ? 0 : -dot(off, across) / speed, Math.min(...sides)), Math.max(...sides));
+  const there = add(off, scale(across, nearest));
+  return dot(there, there) <= WHEEL_REACH ** 2;
+}
 
 /** Whether the face behind a spot holds anything at all, room or not. */
 export function gripsAt(all: readonly Placed[], { cell, out, part }: Spot): boolean {
@@ -204,7 +225,9 @@ export function pick(all: readonly Placed[], from: Vec, way: Vec): Spot | null {
     nearest = near;
     spot = { cell: add(cell, out), out, part };
   };
-  all.forEach((p, i) => cellsOf(p).forEach((c) => tryBox(c, i)));
+  all.forEach((p, i) => {
+    if (p.kind !== 'wheel' || meetsWheel(p, from, way)) cellsOf(p).forEach((c) => tryBox(c, i));
+  });
   const at = filled(all);
   if (standFree(at) && !at.has(key(STAND))) for (let y = 0; y < STAND[1]; y++) tryBox([STAND[0], y, STAND[2]], null);
   // Anywhere on the stand means on top of it.

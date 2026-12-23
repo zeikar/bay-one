@@ -104,6 +104,15 @@ describe('pointing', () => {
     expect(openFaces([block([0, 5, 0]), block([1, 5, 0])])).toHaveLength(10);
     expect(openFaces([{ kind: 'wheel', at: [0, 5, 0], turn: 0 }])).toHaveLength(2);
   });
+
+  it('goes past the corners of a wheel to what can be seen behind them', () => {
+    const wheel: Placed = { kind: 'wheel', at: [0, 5, 1], turn: turns.findIndex(({ y }) => y[2] === 1) };
+    const at = (x: number, y: number): number | null | undefined => pick([wheel, block([1, 6, 0])], [x, y, 9], [0, 0, -1])?.part;
+    expect(at(0, 5)).toBe(0);
+    expect(at(1.3, 5)).toBe(0);
+    expect(at(1, 5.9)).toBe(0);
+    expect(at(1.3, 6.3)).toBe(1);
+  });
 });
 
 describe('which way a new motor turns', () => {
@@ -118,9 +127,16 @@ describe('which way a new motor turns', () => {
 
   it('stays the same when it is moved to the other side, with what the player set', () => {
     const [near, far] = [on([0, 0, 1]), on([0, 0, -1])];
-    expect(movedTo({ ...near, gear: 'fast' }, far)).toEqual({ ...far, gear: 'fast' });
-    expect(movedTo({ ...near, reversed: false }, far).reversed).toBe(true);
-    expect(movedTo(movedTo(near, far), near)).toEqual(near);
-    expect(movedTo(block([0, 0, 0]), block([1, 0, 0]))).toEqual(block([1, 0, 0]));
+    expect(movedTo({ ...near, gear: 'fast' }, near, far)).toEqual({ ...far, gear: 'fast' });
+    expect(movedTo({ ...near, reversed: false }, near, far).reversed).toBe(true);
+    expect(movedTo(movedTo(near, near, far), far, near)).toEqual(near);
+    expect(movedTo(block([0, 0, 0]), null, block([1, 0, 0]))).toEqual(block([1, 0, 0]));
+  });
+
+  it('turns the same way whichever of its ends holds it', () => {
+    const ways = waysToPlace([block([0, 5, 0])], 'motor', [0, 5, 1], [0, 0, 1]).map(([p]) => p!);
+    const byItsSteelEnd = ways.find((p) => axisOf(p)[2] < 0)!;
+    // Its casing turns against its steel end, so the same setting drives what it carries the same way.
+    expect(byItsSteelEnd.reversed).toBe(ways[0]!.reversed);
   });
 });

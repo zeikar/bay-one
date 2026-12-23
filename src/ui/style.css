@@ -610,6 +610,11 @@ button {
     gap: 0.3rem;
   }
 
+  /* There is only room for one of them. */
+  .bench:has(.details:not(:empty)) .samples {
+    visibility: hidden;
+  }
+
   .details .plain {
     padding-inline: 0.4rem;
     font-size: 0.875rem;

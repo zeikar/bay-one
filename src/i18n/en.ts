@@ -8,7 +8,7 @@ export const en: Strings = {
     plate: 'Five blocks by three. Holds on every side.',
     axle: 'What sits on its steel end turns freely.',
     wheel: 'Holds by its hub, on either side.',
-    motor: 'Turns what sits on its steel end, the way its arrows point. More arrows are faster.',
+    motor: 'Turns its steel end the way its arrows point.',
     battery: 'Feeds whatever its cables lead to.',
     lever: 'Lets power through one way, the other way, or not at all.',
   },

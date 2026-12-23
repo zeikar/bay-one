@@ -54,6 +54,8 @@ export class Bench {
   private hand: Hand | null = null;
   /** The part in hand when it comes from the machine, not the shelf. */
   private moving: number | null = null;
+  /** The part being moved as it would have been put on where it was. */
+  private was: Placed | null = null;
   /** Which of the ways round to try, and how far along to slide it, counted by pressing R and T. */
   private way = 0;
   private slide = 0;
@@ -189,7 +191,8 @@ export class Bench {
       if (!dragging) return;
       // Something else may have emptied the hand meanwhile, like raising the power.
       if (u.type === 'pointerup' && this.hand === kind && !this.root.inert) this.putOn();
-      this.take(null, true);
+      // What was picked or refused stays in the note.
+      this.take(null, this.selected !== null || this.spot !== null);
       // The click that may follow a drag isn't one.
       const swallow = (c: Event): void => c.stopPropagation();
       addEventListener('click', swallow, true);
@@ -311,6 +314,9 @@ export class Bench {
     if (i === null) return;
     this.take(this.blueprint.parts[i]!.kind);
     this.moving = i;
+    const p = this.blueprint.parts[i]!;
+    const [how] = waysFor(this.rest, p);
+    this.was = how ? this.fit(how.spot, p.kind, how.way, how.slide) : null;
     this.shelf.get(this.hand!)!.setAttribute('aria-pressed', 'false');
     this.stage.lift(i, this.rest);
     this.options.replaceChildren(this.button(text.leaveIt, () => this.take(null)));
@@ -328,6 +334,7 @@ export class Bench {
     for (const [k, b] of this.shelf) b.setAttribute('aria-pressed', String(k === hand));
     if (!keepSelected || hand) this.select(null);
     else if (this.selected !== null) this.describe(this.selected);
+    else this.stage.mark([], this.lacking);
     if (hand === 'cable') this.say(text.cableFrom);
     else if (hand) this.say(this.introduce(hand));
   }
@@ -363,7 +370,7 @@ export class Bench {
     this.spot = spot;
     if (spot) this.lastSpot = spot;
     const fits = spot && this.fit(spot, this.hand, this.way, this.slide);
-    const p = fits && (this.moving === null ? fits : movedTo(this.blueprint.parts[this.moving]!, fits));
+    const p = fits && (this.moving === null ? fits : movedTo(this.blueprint.parts[this.moving]!, this.was, fits));
     // A part being moved is still where it was until there is somewhere to put it.
     this.stage.hold(p ?? (this.moving === null ? null : this.blueprint.parts[this.moving]!));
     this.say(spot && !p ? this.refusal(spot) : this.introduce(this.hand));
@@ -381,7 +388,7 @@ export class Bench {
     if (!p) return this.say(this.refusal(spot));
     if (moving !== null) {
       this.take(null);
-      this.shift(moving, p, { spot, way, slide });
+      this.shift(moving, movedTo(this.blueprint.parts[moving]!, this.was, p), { spot, way, slide });
       return;
     }
     // The next lever answers to keys no other lever has, while there are any.
@@ -397,9 +404,9 @@ export class Bench {
     this.spot = null;
   }
 
-  /** Puts a part somewhere else, or another way round, with its cables and settings. */
+  /** Puts a part somewhere else, or another way round, with its cables. */
   private shift(i: number, to: Placed, how: Way): void {
-    this.set({ ...this.blueprint, parts: this.blueprint.parts.map((o, j) => (j === i ? movedTo(o, to) : o)) });
+    this.set({ ...this.blueprint, parts: this.blueprint.parts.map((o, j) => (j === i ? to : o)) });
     this.select(i);
     this.latest = how;
   }
@@ -421,7 +428,7 @@ export class Bench {
       const now = { ...from, [by]: from[by] + 1 };
       const next = this.fit(now.spot, p.kind, now.way, now.slide, rest);
       if (!next || (next.turn === p.turn && next.at.join() === p.at.join())) continue;
-      return this.shift(i, next, now);
+      return this.shift(i, movedTo(p, this.fit(from.spot, p.kind, from.way, from.slide, rest), next), now);
     }
     this.say(text.onlyWay);
   }
@@ -506,8 +513,8 @@ export class Bench {
 
   private describe(i: number): void {
     const p = this.blueprint.parts[i]!;
-    const needs = unfed(this.blueprint).includes(i) ? [text.needsCable] : [];
-    this.say([`${text.part[p.kind]}.`, p.gear === HOLDING ? text.holds : text.about[p.kind], ...needs, ...this.putAway].join(' '));
+    const about = unfed(this.blueprint).includes(i) ? text.needsCable : p.gear === HOLDING ? text.holds : text.about[p.kind];
+    this.say([`${text.part[p.kind]}.`, about, ...this.putAway].join(' '));
   }
 
   /** The motors no battery reaches, once there is a battery. */

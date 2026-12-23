@@ -215,6 +215,23 @@ it('keeps an arm where it is without power, in the holding gear and no other', (
   expect(drop('strong')).toBeGreaterThan(0.2);
 });
 
+it('lets two motors put end to end turn what they carry together', () => {
+  const all: Placed[] = [
+    { kind: 'plate', at: [0, 3, 0], turn: 0 },
+    { kind: 'battery', at: [0, 4, 0], turn: 0 },
+    { kind: 'lever', at: [-1, 4, 0], turn: 0, keys: 0, stays: false },
+  ];
+  for (const up of [1, -1]) {
+    const cell: Vec = [0, 3, 2];
+    const first = waysToPlace(all, 'motor', cell, [0, 0, 1])[0]![0]!;
+    const next = waysToPlace([...all, first], 'motor', [0, 3, 3], [0, 0, 1]).map(([p]) => p!).find((p) => turns[p.turn]!.y[2] === -1)!;
+    const w = new World(machine([...all, first, next, { kind: 'block', at: [0, 3, 4], turn: 0 }], [[1, 2], [2, 3], [2, 4]]));
+    for (let i = 0; i < 20 * 240; i++) w.step((part) => (part === 2 ? up : 0) as Position);
+    expect(w.burnt.size).toBe(0);
+    expect(Math.abs(w.speeds[3]!) + Math.abs(w.speeds[4]!)).toBeGreaterThan(5);
+  }
+});
+
 it('burns out a motor whose load is fixed to its own casing, and not one with nothing to turn', () => {
   // The block on the shaft is also held by the column beside it.
   const column: Placed[] = [{ kind: 'plate', at: [0, 0, 0], turn: 0 }, { kind: 'block', at: [1, 1, 0], turn: 0 }, { kind: 'block', at: [1, 2, 0], turn: 0 }, { kind: 'block', at: [0, 2, 0], turn: 0 }];

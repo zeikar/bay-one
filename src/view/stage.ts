@@ -114,6 +114,7 @@ export class Stage {
 
   showBuild(b: Blueprint): void {
     this.away = 0;
+    for (const o of this.outlines) o.visible = true;
     for (const { copper } of this.bricks) copper?.dispose();
     for (const { cable } of this.cables) cable.dispose();
     this.machine.clear();
@@ -248,6 +249,8 @@ export class Stage {
   /** The machine as it is now. `sink` is how much of the way down from the stand it still has to go. */
   showRun(b: Blueprint, world: World, position: (part: number) => Position, main: number, sink: number, dt: number): void {
     const { lowered } = world;
+    // They would stay behind in the bay.
+    for (const o of this.outlines) o.visible = false;
     const place = (root: THREE.Object3D, { at, turn }: Pose): void => {
       root.position.set(at[0], at[1] + lowered * sink, at[2]);
       root.quaternion.copy(turn);

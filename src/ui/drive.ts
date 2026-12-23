@@ -123,6 +123,8 @@ export class Drive {
     if (this.told.has(about)) return;
     this.told.add(about);
     if ([...this.news.children].some((n) => n.textContent === words)) return;
+    // It made it after all.
+    if (about === 'crossed') [...this.news.children].find((n) => n.textContent === text.slipped)?.remove();
     this.news.append(el('p', { className: about === 'crossed' ? 'good' : '' }, words));
     while (this.news.children.length > 2) this.news.firstChild!.remove();
   }

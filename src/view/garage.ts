@@ -17,10 +17,13 @@ export class Garage {
   private readonly door = new THREE.Group();
   private readonly roof = new THREE.Group();
   private readonly lamp = new THREE.Group();
+  private readonly post = new THREE.Group();
+  private readonly sheet = new THREE.Group();
 
   constructor() {
     const { root, behind, side, door, roof } = this;
-    root.add(behind, side, door, roof, this.lamp);
+    root.add(behind, side, door, roof, this.lamp, this.sheet);
+    door.add(this.post);
     const depth = FRONT_Z - BACK_Z;
     const midZ = (FRONT_Z + BACK_Z) / 2;
     const wall = paint(palette.wall);
@@ -35,7 +38,7 @@ export class Garage {
     side.add(box(0.18, 3.05, depth, wall, BACK_X - 0.12, 1.55 + 3.05 / 2, midZ));
     // Above the door, and the post behind it. The one in front would hide the car on its way out.
     door.add(box(0.24, HEIGHT - DOOR_HEIGHT, depth, wall, 0, (HEIGHT + DOOR_HEIGHT) / 2, midZ));
-    door.add(box(0.26, DOOR_HEIGHT, 1.1, green, 0, DOOR_HEIGHT / 2, BACK_Z + 0.55));
+    this.post.add(box(0.26, DOOR_HEIGHT, 1.1, green, 0, DOOR_HEIGHT / 2, BACK_Z + 0.55));
     roof.add(box(width + 0.5, 0.18, depth + 0.3, beam, BACK_X / 2 - 0.05, HEIGHT + 0.09, midZ));
     for (const x of [-1.8, -4.4]) roof.add(box(0.14, 0.2, depth, beam, x, HEIGHT - 0.12, midZ));
 
@@ -60,6 +63,9 @@ export class Garage {
     this.roof.visible = camera.y < HEIGHT - 0.2;
     // It hangs right over the machine.
     this.lamp.visible = camera.y < 3;
+    // From in its corner or beyond, the sheet fills the picture.
+    this.sheet.visible = this.behind.visible && (camera.z > BACK_Z + 2.1 || camera.x > BACK_X + 2.8);
+    this.post.visible = target.x < 0 || camera.z > BACK_Z + 1.1;
     // Up by the roll of the door it is in the way both of a machine outside and of one still in the bay.
     const overDoor = camera.y > DOOR_HEIGHT - 0.3 && (target.x > -1 ? camera.x < target.x : camera.x > target.x);
     // From the road side it would hide a machine that is still in the bay.
@@ -129,7 +135,7 @@ export class Garage {
     sheet.computeVertexNormals();
     const material = paint(palette.sheet, 0, 1);
     material.side = THREE.DoubleSide;
-    this.behind.add(mesh(sheet, material, BACK_X + 1.45, 0, BACK_Z + 1.1));
+    this.sheet.add(mesh(sheet, material, BACK_X + 1.45, 0, BACK_Z + 1.1));
   }
 
   private addLamp(x: number): void {
