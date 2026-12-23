@@ -47,8 +47,10 @@ export const kinds = Object.keys(catalogue) as Kind[];
 export const WHEEL_RADIUS = 1.5 * CELL;
 
 /** Turns of the motor for one turn of its shaft. */
-export const gears = { fast: 16, middle: 32, strong: 80 };
+export const gears = { fast: 16, middle: 32, strong: 80, holding: 320 };
 export type Gear = keyof typeof gears;
+/** The gear that nothing but its own motor can turn, so without power it stays as it is. */
+export const HOLDING: Gear = 'holding';
 
 export const motor = {
   /** Newton metres per amp, and volts per radian a second. */

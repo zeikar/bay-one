@@ -1,11 +1,12 @@
 import { beforeAll, expect, it } from 'vitest';
-import { car, sweeper, walker } from '../examples';
+import { car, grabber, sweeper, walker } from '../examples';
 import type { Blueprint, Placed } from './blueprint';
 import type { Vec } from './grid';
 import { spin, turns } from './grid';
 import { battery as cell, gears, motor as spec } from './parts';
 import type { Position } from './power';
 import { loadPhysics, World } from './world';
+import { crates } from './yard';
 
 beforeAll(loadPhysics);
 
@@ -60,6 +61,37 @@ it('swings an arm without going anywhere', () => {
   });
 });
 
+it('lifts a crate onto the shelf, and holds it on the way with no key down', () => {
+  // Outside already, and facing the crate that stands by itself.
+  const w = new World({ ...grabber, parts: grabber.parts.map((p): Placed => ({ ...p, at: [p.at[0] + 24, p.at[1], p.at[2] - 12] })) });
+  const [LEFT, RIGHT, ARM, JAWS] = [3, 4, 5, 6];
+  const hold = (seconds: number, levers: Record<number, Position>): void => {
+    for (const end = w.seconds + seconds; w.seconds < end; ) w.step((i) => levers[i] ?? 0);
+  };
+  const crate = (): Vec => w.crateAt(crates.length - 1).at;
+  // In taps, as a player gets close, which shakes the crate.
+  const drive = (there: () => boolean): void => {
+    for (let i = 0; i < 60 && !there(); i++) {
+      hold(0.12, { [LEFT]: 1, [RIGHT]: 1 });
+      hold(0.2, {});
+    }
+  };
+  hold(0.4, { [JAWS]: -1 });
+  drive(() => crate()[0] > 4.6);
+  hold(1.5, { [JAWS]: 1 });
+  hold(0.6, { [ARM]: 1 });
+  const lifted = crate()[1];
+  expect(lifted).toBeGreaterThan(1.1);
+  drive(() => crate()[0] > 8);
+  expect(crate()[1]).toBeCloseTo(lifted, 1);
+  hold(0.2, { [ARM]: -1 });
+  hold(0.6, { [JAWS]: -1 });
+  hold(1, {});
+  expect(crate()[1]).toBeCloseTo(0.8 + 0.25, 1);
+  expect(w.burnt.size).toBe(0);
+  w.free();
+});
+
 it('gives the same result every time', () => {
   const end = (): string => run(sweeper, 3, { [LEFT]: 1, [RIGHT]: -1, 15: 1 }, (w) => JSON.stringify(sweeper.parts.map((_, i) => w.poseOf(i))));
   expect(end()).toBe(end());
@@ -88,6 +120,16 @@ it('is slower and stronger in a stronger gear', () => {
     return run(machine([...base, ...arm], [[5, 6]]), 0.5, {}, (w) => w.middle(8)[1]);
   };
   expect(lifted('strong')).toBeGreaterThan(lifted('fast') + 0.1);
+});
+
+it('keeps an arm where it is without power, in the holding gear and no other', () => {
+  // A heavy arm, held out level.
+  const side = at([1, 0, 0], [0, 0, 1]);
+  const base = [0, 1, 2, 3, 4].map((y): Placed => ({ kind: 'plate', at: [0, y, 0], turn: 0 }));
+  const drop = (gear: keyof typeof gears): number =>
+    run(machine([...base, motor({ at: [0, 5, 1], turn: side, gear }), { kind: 'beam', at: [2, 5, 2], turn: 0 }, { kind: 'block', at: [5, 5, 2], turn: 0 }]), 5, {}, (w) => 1.1 - w.middle(7)[1]);
+  expect(Math.abs(drop('holding'))).toBeLessThan(0.02);
+  expect(drop('strong')).toBeGreaterThan(0.2);
 });
 
 it('burns out a motor whose load is fixed to its own casing, and not one with nothing to turn', () => {
@@ -141,7 +183,7 @@ const base: Placed = { kind: 'plate', at: [0, 0, 0], turn: 0 };
 /** The speed at which the push left over only just covers the rubbing. */
 const topSpeed = (gear: keyof typeof gears): number => (cell.volts - (spec.drag * spec.ohms) / spec.strength) / (spec.strength * gears[gear]);
 
-it.each(['fast', 'middle', 'strong'] as const)('turns a light load at full speed and stays cool in %s gear', (gear) => {
+it.each(['fast', 'middle', 'strong', 'holding'] as const)('turns a light load at full speed and stays cool in %s gear', (gear) => {
   run(machine([base, motor({ gear }), { kind: 'block', at: [0, 2, 0], turn: 0 }, { ...battery, at: [-2, 1, 1] }], [[1, 3]]), 30, {}, (w) => {
     expect(w.speeds[1]).toBeCloseTo(topSpeed(gear), 0);
     expect(w.temps[1]).toBeLessThan(30);

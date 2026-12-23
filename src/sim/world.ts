@@ -5,10 +5,10 @@ import { contacts } from './build';
 import type { Quat, Vec } from './grid';
 import { add, dot, quaternionOf, rotate, scale, spin, sub } from './grid';
 import type { Kind } from './parts';
-import { AIR_TEMP, battery, CELL, gears, motor, parts, WHEEL_RADIUS } from './parts';
+import { AIR_TEMP, battery, CELL, gears, HOLDING, motor, parts, WHEEL_RADIUS } from './parts';
 import type { Feed, Network, Position } from './power';
 import { supply, trace } from './power';
-import { bench, crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp, trees, trunk } from './yard';
+import { bench, crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp, shelf, trees, trunk } from './yard';
 
 /** Loads the physics engine. Await once before the first World. */
 export const loadPhysics = (): Promise<void> => RAPIER.init();
@@ -52,6 +52,10 @@ interface Shaft {
   to: RAPIER.RigidBody;
   /** As seen by `from`. */
   axis: Vec;
+  /** Where it was built, which both bodies see alike. */
+  at: Vec;
+  /** Keeps it as it is while a motor in the holding gear gets no power. */
+  lock: RAPIER.ImpulseJoint | null;
 }
 
 const vec = (v: Vec): { x: number; y: number; z: number } => ({ x: v[0], y: v[1], z: v[2] });
@@ -186,14 +190,15 @@ export class World {
         if (samePair && !inLine(hinge, other)) for (const i of [...motors, ...other.motors]) this.locked.add(i);
       }
       hinges.push(hinge);
-      const anchor = vec(add(sub(cellMiddle(cell), [0, this.lowered, 0]), scale(out, CELL / 2)));
+      const middle = add(sub(cellMiddle(cell), [0, this.lowered, 0]), scale(out, CELL / 2));
+      const anchor = vec(middle);
       const [from, to] = [this.bodyOf[a]!, this.bodyOf[b]!];
       const joint = world.createImpulseJoint(RAPIER.JointData.revolute(anchor, anchor, vec(out)), from, to, true) as RAPIER.RevoluteImpulseJoint;
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased);
       // Bearings rub a little. Without that, a heavy cart creeps off by itself on level ground.
       joint.setMotorMaxForce(Math.max(BEARING, BEARING_PER_KG * weight));
       joint.configureMotorVelocity(0, FIRM);
-      this.shafts.push({ motors, joint, from, to, axis: out });
+      this.shafts.push({ motors, joint, from, to, axis: out, at: middle, lock: null });
     }
     this.rolling = this.bodies.filter((o) => all.some((p, i) => p.kind === 'wheel' && this.bodyOf[i] === o));
     this.wholes = this.bodies.map((o) => [o]);
@@ -227,7 +232,7 @@ export class World {
     wall(0.1, (right - left) / 2, back - 0.1, (right + left) / 2);
     // The post beside the door.
     wall(0.13, 0.55, 0, left + 0.55);
-    for (const { size: [w, h, d], at } of Object.values(bench)) world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(...at).setFriction(0.5));
+    for (const { size: [w, h, d], at } of [...Object.values(bench), ...shelf]) world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(...at).setFriction(0.5));
     for (const tree of trees) {
       const [top, bottom] = [trunk.height * tree.size, -trunk.depth];
       world.createCollider(RAPIER.ColliderDesc.cylinder((top - bottom) / 2, trunk.radius * tree.size).setTranslation(tree.x, groundAt(tree.x) + (top + bottom) / 2, tree.z).setFriction(0.5));
@@ -306,18 +311,22 @@ export class World {
 
   /** Hands each shaft to the physics engine, which finds the speed that the motor and its load agree on. */
   private push(): void {
-    for (const { motors, joint } of this.shafts) {
+    for (const shaft of this.shafts) {
+      const { motors, joint } = shaft;
       if (motors.length === 0) continue;
       // A motor's push falls evenly from its most at a standstill to none at full speed.
       let [stalled, slope, rub, speed] = [0, 0, 0, 0];
+      let holds = false;
       for (const i of motors) {
         const volts = this.volts[i];
+        holds ||= !volts && this.blueprint.parts[i]!.gear === HOLDING;
         rub += this.rub(i);
         speed = this.speeds[i]!;
         if (volts == null) continue;
         stalled += (volts * this.pull(i)) / motor.ohms;
         slope += this.pull(i) ** 2 / motor.ohms;
       }
+      this.hold(shaft, holds);
       if (Math.abs(stalled) > rub) {
         joint.setMotorMaxForce(UNLIMITED);
         joint.configureMotorVelocity((stalled - Math.sign(stalled) * rub) / slope, slope);
@@ -334,12 +343,26 @@ export class World {
     }
   }
 
+  /** Fixes the two sides of a shaft to each other the way they are now, or lets them go. */
+  private hold(shaft: Shaft, holds: boolean): void {
+    if (holds === (shaft.lock !== null)) return;
+    if (shaft.lock) {
+      this.world.removeImpulseJoint(shaft.lock, true);
+      shaft.lock = null;
+      return;
+    }
+    const [from, to] = [shaft.from.rotation(), shaft.to.rotation()];
+    const back = { w: to.w, x: -to.x, y: -to.y, z: -to.z };
+    const asBuilt = RAPIER.JointData.fixed(vec(shaft.at), { w: 1, x: 0, y: 0, z: 0 }, vec(shaft.at), times(back, from));
+    shaft.lock = this.world.createImpulseJoint(asBuilt, shaft.from, shaft.to, true);
+  }
+
   /** Reads how fast everything turns now, and the current, charge and heat that go with it. */
   private meter(): void {
     const all = this.blueprint.parts;
-    for (const { motors, from, to, axis } of this.shafts) {
+    for (const { motors, from, to, axis, lock } of this.shafts) {
       if (motors.length === 0) continue;
-      const speed = dot(sub(tuple(to.angvel()), tuple(from.angvel())), spin(from.rotation(), axis));
+      const speed = lock ? 0 : dot(sub(tuple(to.angvel()), tuple(from.angvel())), spin(from.rotation(), axis));
       for (const i of motors) this.speeds[i] = speed;
     }
     all.forEach((p, i) => {

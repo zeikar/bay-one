@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp, trees, trunk } from '../sim/yard';
+import { crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp, shelf, trees, trunk } from '../sim/yard';
 import { box, mesh, paint, palette, tube } from './shapes';
 
 const layers: [top: number, bottom: number, color: number][] = [
@@ -41,6 +41,7 @@ export class Outside {
     // The bay's own floor reaches a little past its open side.
     this.root.add(box(-garage.back + 0.6, 0.02, HALF_WIDTH - garage.left - 3.6, paint(palette.concrete), garage.back / 2 + 0.3, 0.004, (HALF_WIDTH + garage.left - 3.6) / 2));
     this.addRamp();
+    for (const { size, at } of shelf) this.root.add(box(...size, paint(0xb98352, 0, 0.9), ...at));
     this.addCrates();
     this.addTrees();
   }

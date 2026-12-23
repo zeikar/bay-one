@@ -527,7 +527,8 @@ button {
   }
 
   .details .plain {
-    padding-inline: 0.45rem;
+    padding-inline: 0.4rem;
+    font-size: 0.875rem;
   }
 
   /* Beside the gauges, and under the button. */

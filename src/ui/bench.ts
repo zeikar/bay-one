@@ -4,7 +4,7 @@ import { keyPairs, MOST_CABLES, MOST_PARTS, nothing } from '../sim/blueprint';
 import type { Spot, Way } from '../sim/build';
 import { gripsAt, openFaces, waysFor, waysToPlace } from '../sim/build';
 import type { Gear, Kind } from '../sim/parts';
-import { gears, kinds, parts } from '../sim/parts';
+import { gears, HOLDING, kinds, parts } from '../sim/parts';
 import * as examples from '../examples';
 import { others as otherLanguages, switchTo, text } from '../i18n';
 import type { Stage } from '../view/stage';
@@ -68,7 +68,7 @@ export class Bench {
     // A click leaves the focus where it was: these come and go, and Enter is for the power.
     for (const b of [clear, this.undoButton, this.redoButton]) b.addEventListener('mousedown', (e) => e.preventDefault());
 
-    const samples = (['car', 'walker', 'sweeper'] as const).map((id) => {
+    const samples = (['car', 'grabber', 'walker', 'sweeper'] as const).map((id) => {
       const b = el('button', { type: 'button' }, text.examples[id]);
       b.addEventListener('mousedown', (e) => e.preventDefault());
       b.addEventListener('click', () => {
@@ -442,7 +442,7 @@ export class Bench {
       const next = this.cableFrom === null ? text.cableFrom : text.cableTo;
       return this.say(p ? `${text.part[p.kind]}. ${next}` : next);
     }
-    this.say(p ? `${text.part[p.kind]}. ${text.about[p.kind]}` : text.howTo);
+    this.say(p ? `${text.part[p.kind]}. ${p.gear === HOLDING ? text.holds : text.about[p.kind]}` : text.howTo);
   }
 
   private button(words: string, act: () => void): HTMLButtonElement {

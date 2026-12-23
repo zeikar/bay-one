@@ -17,7 +17,7 @@ The first version was a buggy on a hill, and its rules only knew buggies. A work
 3. You turn on the power, and it does what you built, which is not always what you meant.
 4. You see why, bring it back, and change it.
 
-There is nothing to win. The yard has a hill, a ramp and a stack of crates, because machines need something to do.
+There is nothing to win. The yard has a hill, a ramp, a stack of crates and a shelf, because machines need something to do.
 
 ## Parts
 
@@ -57,7 +57,7 @@ Cause and effect must hold even where the numbers are simplified: what the playe
 Each step waits until the one before it is fun.
 
 1. **Nothing in the way.** A machine is never lost, it says why it doesn't work, and changing it is as easy as building it.
-2. **Machines that hold.** Arms that stay where they are put, and something in the yard to lift.
+2. **Machines that hold.** Arms that stay where they are put, a crate to lift and a shelf to put it on.
 3. **New parts,** as players miss them.
 4. **Swapping machines.** Short links, and other people's machines to take apart.
 

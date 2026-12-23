@@ -29,13 +29,14 @@ ui → i18n → sim
 - `build.ts` decides what holds what and where a part may go. `world.ts` makes one rigid body of everything held fast, and a joint only where a face turns, so big machines stay steady.
 - `power.ts` follows cables from the batteries outwards. A cable has two cores, so one is a whole circuit; a lever passes it on, swaps the cores, or joins the motor's own two, which brakes it.
 - A motor is a velocity motor on Rapier's joint (`push` in `world.ts`), so the solver finds the speed it and its load agree on, and current and heat are read afterwards. Pushing with a torque worked out beforehand overshoots on light loads, and easing it to stop that burns them out.
+- Without power, a motor in the `HOLDING` gear gets a fixed joint beside its own (`hold` in `world.ts`). Braking its speed instead, however hard, lets a loaded arm sink.
 - Rapier keeps old contact points while a wheel rolls on, which pushes it along on level ground, so `step` sets every wheel's shape again to drop them. A little push is left, which `BEARING` and `ROLLING` hold back: with less of either, carts over 550 kg creep. Giving wheels flat sides instead makes machines over about 350 kg hop.
 - Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
 - A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes.
 
 ## Balance
 
-There is no winning, so numbers in `parts.ts` only have to feel right. `world.test.ts` holds what must stay true: the example machines drive, turn, climb, walk and swing, a motor that can't turn burns out, and one with nothing to turn doesn't.
+There is no winning, so numbers in `parts.ts` only have to feel right. `world.test.ts` holds what must stay true: the example machines drive, turn, climb, walk, swing and lift, a motor that can't turn burns out, and one with nothing to turn doesn't.
 
 ## Checking in a browser
 

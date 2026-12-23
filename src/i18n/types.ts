@@ -23,7 +23,7 @@ export interface Strings {
   onlyWay: string;
   full: string;
   examplesTitle: string;
-  examples: Names<'car' | 'walker' | 'sweeper'>;
+  examples: Names<'car' | 'grabber' | 'walker' | 'sweeper'>;
   undo: string;
   redo: string;
   clear: string;
@@ -38,6 +38,8 @@ export interface Strings {
   takeOff: string;
   gear: string;
   gears: Names<Gear>;
+  /** What the holding gear is for. */
+  holds: string;
   reversed: string;
   keys: string;
   stays: string;

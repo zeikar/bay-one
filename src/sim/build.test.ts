@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { car, sweeper, walker } from '../examples';
+import { car, grabber, sweeper, walker } from '../examples';
 import type { Placed } from './blueprint';
 import { canStand, contacts, openFaces, pick, STAND, waysFor, waysToPlace } from './build';
 import type { Vec } from './grid';
@@ -72,7 +72,7 @@ describe('putting a part on', () => {
     expect(waysToPlace([wheel], 'block', [2, 3, 0], [1, 0, 0])).toHaveLength(0);
   });
 
-  it.each([['car', car], ['walker', walker], ['sweeper', sweeper]])('could have built the %s part by part', (_, b) => {
+  it.each([['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper]])('could have built the %s part by part', (_, b) => {
     // Whatever order it takes, every part finds something already there to hold it.
     let left = [...b.parts];
     const built: Placed[] = [];

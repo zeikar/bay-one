@@ -7,6 +7,7 @@ import { directions, same } from './sim/grid';
 const up = (y: Vec, spin = 0): number => directions.findIndex((d) => same(d, y)) * 4 + spin;
 const LEFT: Vec = [0, 0, -1];
 const RIGHT: Vec = [0, 0, 1];
+const DOWN: Vec = [0, -1, 0];
 
 /** A plate with a battery, two levers and four motors, the far side's reversed so that both push the same way. */
 function chassis(tip: (at: Vec, side: Vec) => Placed[]): Blueprint {
@@ -50,4 +51,37 @@ export const sweeper: Blueprint = {
     { kind: 'lever', at: [-2, 4, 1], turn: 0, keys: 3, stays: true },
   ],
   cables: [...car.cables, [1, 15], [13, 15]],
+};
+
+/**
+ * A long, slow car with an arm that lifts, and two jaws at the end of it. All three stay where they are left.
+ * The blocks between the jaws stop a crate from going in too deep, where it would be held by its edges only.
+ */
+export const grabber: Blueprint = {
+  v: 3,
+  parts: [
+    { kind: 'plate', at: [-2, 3, 0], turn: 0 },
+    { kind: 'plate', at: [3, 3, 0], turn: 0 },
+    { kind: 'battery', at: [-3, 4, 0], turn: 0 },
+    { kind: 'lever', at: [-4, 4, -1], turn: 0, keys: 0, stays: false },
+    { kind: 'lever', at: [-4, 4, 1], turn: 0, keys: 2, stays: false },
+    { kind: 'lever', at: [-2, 4, -1], turn: 0, keys: 1, stays: false },
+    { kind: 'lever', at: [-2, 4, 1], turn: 0, keys: 3, stays: false },
+    ...[LEFT, RIGHT].flatMap((side) => [-4, 4].flatMap((x): Placed[] => [
+      { kind: 'motor', at: [x, 3, side[2] * 2], turn: up(side), gear: 'strong', reversed: side === RIGHT },
+      ...wheel([x, 3, side[2] * 3]),
+    ])),
+    { kind: 'block', at: [0, 4, 0], turn: 0 },
+    { kind: 'motor', at: [0, 5, 0], turn: up(RIGHT), gear: 'holding', reversed: false },
+    { kind: 'block', at: [0, 5, 1], turn: 0 },
+    { kind: 'beam', at: [3, 5, 1], turn: 0 },
+    { kind: 'beam', at: [6, 5, 0], turn: 1 },
+    ...[LEFT, RIGHT].flatMap((side): Placed[] => [
+      { kind: 'motor', at: [6, 4, side[2] * 2], turn: up(DOWN), gear: 'holding', reversed: side === RIGHT },
+      { kind: 'beam', at: [8, 3, side[2] * 2], turn: 0 },
+    ]),
+    { kind: 'block', at: [6, 4, 0], turn: 0 },
+    { kind: 'block', at: [7, 4, 0], turn: 0 },
+  ],
+  cables: [[2, 3], [2, 4], [2, 5], [2, 6], [3, 7], [3, 9], [4, 11], [4, 13], [5, 16], [6, 20], [6, 22]],
 };

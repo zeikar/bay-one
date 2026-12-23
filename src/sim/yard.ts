@@ -70,7 +70,13 @@ export const trees = Array.from({ length: 17 }, (_, i) => ({
 export const trunk = { radius: 0.09, height: 1.4, depth: 0.3 };
 
 export const crate = { size: 0.5, mass: 5 };
-/** The middles of the crates, stacked for knocking over. */
-export const crates: Vec[] = [3, 2, 1].flatMap((count, row) =>
+/** The middles of the crates: a stack for knocking over, and one by itself in front of the shelf. */
+export const crates: Vec[] = [...[3, 2, 1].flatMap((count, row) =>
   Array.from({ length: count }, (_, i): Vec => [9, crate.size * (row + 0.5), -4 + (i - (count - 1) / 2) * (crate.size + 0.02)]),
-);
+), [4.5, crate.size / 2, -2.4]];
+
+/** Somewhere to put a crate: a board held up at the back, so wheels go under it. */
+export const shelf: Box[] = [
+  { size: [1, 0.08, 1.3], at: [8.1, 0.76, -2.4] },
+  { size: [0.08, 0.72, 1.3], at: [8.56, 0.36, -2.4] },
+];

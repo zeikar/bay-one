@@ -1,6 +1,6 @@
 import type { Blueprint } from '../sim/blueprint';
 import { keyPairs } from '../sim/blueprint';
-import { AIR_TEMP, motor } from '../sim/parts';
+import { AIR_TEMP, gears, motor } from '../sim/parts';
 import type { Position } from '../sim/power';
 import { unfed } from '../sim/power';
 import type { World } from '../sim/world';
@@ -104,7 +104,7 @@ export class Drive {
       this.reading.textContent = text.reading((Math.abs(world.speeds[i]!) * 60) / (2 * Math.PI), Math.abs(world.amps[i]!), world.temps[i]!);
     }
     for (const i of world.burnt) {
-      const why = world.locked.has(i) ? 'locked' : Math.abs(world.speeds[i]!) >= 0.5 ? 'worked' : parts[i]!.gear === 'strong' ? 'tooHeavy' : 'stuck';
+      const why = world.locked.has(i) ? 'locked' : Math.abs(world.speeds[i]!) >= 0.5 ? 'worked' : gears[parts[i]!.gear ?? 'middle'] >= gears.strong ? 'tooHeavy' : 'stuck';
       if (!this.told.has(`burnt ${i}`)) this.tell(`burnt ${i}`, text.burnt[why]);
     }
     if (world.unplugged.size > 0) this.tell('unplugged', text.unplugged);
