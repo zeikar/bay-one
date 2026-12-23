@@ -202,6 +202,12 @@ button {
   display: grid;
   justify-items: end;
   gap: 0.6rem;
+  /* It is as wide as the widest thing in it, and what is beside the rest can still be reached. */
+  pointer-events: none;
+}
+
+.corner > * {
+  pointer-events: auto;
 }
 
 .edits {
@@ -600,10 +606,25 @@ button {
     font-size: 0.875rem;
   }
 
-  /* In one row, or the button to go out covers it. */
+  /* Low enough to end above the button to go out, and narrow enough to leave the machine in view. */
+  .corner {
+    gap: 0.3rem;
+  }
+
+  .edits .plain {
+    padding-block: 0.3rem;
+  }
+
   .road {
-    grid-auto-flow: column;
-    align-items: center;
+    padding-block: 0;
+  }
+
+  .road h2 {
+    display: none;
+  }
+
+  .road .plain,
+  .road p {
     padding-block: 0.2rem;
   }
 
@@ -627,8 +648,7 @@ button {
 
 /* The title gives way, so that the names stay clear of undo. */
 @media (max-height: 500px) and (max-width: 640px) {
-  .samples h2,
-  .road h2 {
+  .samples h2 {
     display: none;
   }
 }
