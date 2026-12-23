@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { crate, crates, farSide, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, trees, trunk } from '../sim/yard';
+import type { Place } from '../sim/yard';
+import { bell, crate, crates, farSide, gallows, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, trees, trunk } from '../sim/yard';
+import type { Vec } from '../sim/grid';
 import { box, mesh, paint, palette, tube } from './shapes';
 
 const layers: [top: number, bottom: number, color: number][] = [
@@ -23,36 +25,34 @@ function strip(near: number, far: number, lift: number, from = -Infinity): THREE
 
 const LETTERS = "88px 'Do Hyeon', sans-serif";
 
-/** A board beside the road with the width of the gap on it. */
+/** A board on a post beside the road, with a size on it. */
 class Sign {
   readonly root = new THREE.Group();
   private readonly picture = document.createElement('canvas');
   private readonly face = new THREE.CanvasTexture(this.picture);
   private words = '';
-  private crossed = false;
+  private done = false;
 
-  constructor() {
+  constructor([x, y, z]: Vec) {
     [this.picture.width, this.picture.height] = [256, 128];
     this.face.colorSpace = THREE.SRGBColorSpace;
-    const [x, , z] = post.at;
     const green = paint(palette.deepGreen);
-    this.root.add(box(...post.size, green, ...post.at));
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshBasicMaterial({ map: this.face }));
     board.rotation.y = -Math.PI / 2;
-    board.position.set(x - 0.05, 1.7, z);
+    board.position.set(x - 0.05, y, z);
     // The lettering may come after the first drawing.
     void document.fonts.load(LETTERS).then(() => this.draw());
-    this.root.add(board, box(0.04, 0.6, 1.15, green, x - 0.02, 1.7, z));
+    this.root.add(board, box(0.04, 0.6, 1.15, green, x - 0.02, y, z));
   }
 
-  show(words: string, crossed: boolean): void {
-    [this.words, this.crossed] = [words, crossed];
+  show(words: string, done: boolean): void {
+    [this.words, this.done] = [words, done];
     this.draw();
   }
 
   private draw(): void {
     const c = this.picture.getContext('2d')!;
-    c.fillStyle = this.crossed ? '#f6bd16' : '#f3ead2';
+    c.fillStyle = this.done ? '#f6bd16' : '#f3ead2';
     c.fillRect(0, 0, 256, 128);
     c.fillStyle = '#17382a';
     c.font = LETTERS;
@@ -68,7 +68,11 @@ export class Outside {
   readonly root = new THREE.Group();
   readonly crates: THREE.Group[] = [];
   private readonly far = box(1, 1, 1, paint(0xb98352, 0, 0.9));
-  private readonly sign = new Sign();
+  private readonly sign = new Sign([post.at[0], 1.7, post.at[2]]);
+  private readonly bellSign = new Sign([bell.x - 0.05, 1.5, bell.post]);
+  readonly bell = new THREE.Group();
+  /** The post and the boom, each stretched to its size. */
+  private readonly gallows = [0, 1].map(() => box(1, 1, 1, paint(palette.deepGreen)));
 
   constructor() {
     for (const [top, bottom, color] of layers) {
@@ -85,18 +89,44 @@ export class Outside {
     // The bay's own floor reaches a little past its open side.
     this.root.add(box(-garage.back + 0.6, 0.02, HALF_WIDTH - garage.left - 3.6, paint(palette.concrete), garage.back / 2 + 0.3, 0.004, (HALF_WIDTH + garage.left - 3.6) / 2));
     this.addRamp();
-    this.root.add(this.far, this.sign.root);
-    this.setGap(gaps[0]!, false);
+    this.root.add(this.far, this.sign.root, box(...post.size, paint(palette.deepGreen), ...post.at));
+    this.root.add(this.bell, this.bellSign.root, ...this.gallows);
+    this.addBell();
+    this.hangBell(null);
+    this.setSize('gap', gaps[0]!, false);
     for (const { size, at } of shelf) this.root.add(box(...size, paint(0xb98352, 0, 0.9), ...at));
     this.addCrates();
     this.addTrees();
   }
 
-  setGap(gap: number, crossed: boolean): void {
-    const { size, at } = farSide(gap);
-    this.far.scale.set(...size);
-    this.far.position.set(...at);
-    this.sign.show(`${gap.toFixed(1)} m`, crossed);
+  setSize(place: Place, size: number, done: boolean): void {
+    (place === 'gap' ? this.sign : this.bellSign).show(`${size.toFixed(1)} m`, done);
+    if (place === 'bell') return;
+    const far = farSide(size);
+    this.far.scale.set(...far.size);
+    this.far.position.set(...far.at);
+  }
+
+  /** Hangs the bell with its rim this high, or puts it all away. */
+  hangBell(rim: number | null): void {
+    for (const o of [this.bell, this.bellSign.root, ...this.gallows]) o.visible = rim !== null;
+    if (rim === null) return;
+    gallows(rim).forEach(({ size, at }, i) => {
+      this.gallows[i]!.scale.set(...size);
+      this.gallows[i]!.position.set(...at);
+    });
+    this.bell.position.set(bell.x, rim + bell.height + bell.link, bell.z);
+  }
+
+  private addBell(): void {
+    const { radius, crown, height, link } = bell;
+    const brass = paint(palette.yellow, 0.55, 0.35);
+    brass.side = THREE.DoubleSide;
+    const outline = [[0, 0], [crown * 0.8, 0], [crown, 0.05], [crown * 1.08, 0.2], [crown * 1.25, height * 0.68], [radius * 0.92, height * 0.9], [radius, height]].map(([r, down]) => new THREE.Vector2(r, -link - down!));
+    this.bell.add(mesh(new THREE.LatheGeometry(outline, 32), brass));
+    const iron = paint(palette.darkSteel, 0.5, 0.5);
+    this.bell.add(tube([0, 0, 0], [0, -link, 0], 0.025, iron));
+    this.bell.add(tube([0, -link, 0], [0, -link - height + 0.02, 0], 0.015, iron), mesh(new THREE.SphereGeometry(0.06, 16, 12), iron, 0, -link - height + 0.02, 0));
   }
 
   private addRamp(): void {
@@ -118,10 +148,12 @@ export class Outside {
       this.crates.push(g);
       this.root.add(g);
     }
-    this.resetCrates();
+    this.reset();
   }
 
-  resetCrates(): void {
+  /** Puts everything back that a machine moved. */
+  reset(): void {
+    this.bell.quaternion.identity();
     this.crates.forEach((g, i) => {
       g.position.set(...crates[i]!);
       g.quaternion.identity();

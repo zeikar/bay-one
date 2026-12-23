@@ -32,12 +32,13 @@ ui → i18n → sim
 - Of two motors that face opposite ways, one is put on reversed (`facesBack` in `build.ts`), so wheels on both sides drive the same way without the player setting anything. The arrows on a motor (`bricks.ts`) show the way it turns and its gear.
 - Without power, a motor in the `HOLDING` gear gets a fixed joint beside its own (`hold` in `world.ts`). Braking its speed instead, however hard, lets a loaded arm sink.
 - Rapier keeps old contact points while a wheel rolls on, which pushes it along on level ground, so `step` sets every wheel's shape again to drop them. A little push is left, which `BEARING` and `ROLLING` hold back: with less of either, carts over 550 kg creep. Giving wheels flat sides instead makes machines over about 350 kg hop.
+- The places outside are in `places` in `yard.ts`, each with its sizes. The bell stands in the yard only on a run it is picked for (`rim` in `world.ts`), because at its lowest it stops tall machines that get over the gap. It counts as rung when it moves, since untouched it hangs perfectly still. Contact events fired for parts that were still 16 mm away.
 - Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
 - A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes. Links are written short (`link.ts`): a new kind or gear goes at the end of its list there, and links that hold JSON still open.
 
 ## Balance
 
-Numbers in `parts.ts` have to feel right, and to keep machines apart at the gap in the road: which one crosses which width is in `world.test.ts`, and a player's saved crossings (`records.ts`) stop being true when weight, grip or gears change. `world.test.ts` holds what must stay true: the example machines drive, turn, climb, walk, swing and lift, a motor that can't turn burns out, and one with nothing to turn doesn't.
+Numbers in `parts.ts` have to feel right, and to keep machines apart at the gap in the road: which one crosses which width is in `world.test.ts`, and a player's saved crossings (`records.ts`) stop being true when weight, grip or gears change. The same goes for the bell's heights: the grabber rings the first, and nothing that keeps its shape rings the second. `world.test.ts` holds what must stay true: the example machines drive, turn, climb, walk, swing and lift, a motor that can't turn burns out, and one with nothing to turn doesn't.
 
 ## Checking in a browser
 

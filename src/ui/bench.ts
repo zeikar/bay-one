@@ -6,7 +6,8 @@ import { gripsAt, movedTo, openFaces, waysFor, waysToPlace } from '../sim/build'
 import type { Gear, Kind } from '../sim/parts';
 import { gears, HOLDING, kinds, parts } from '../sim/parts';
 import { unfed } from '../sim/power';
-import { gaps } from '../sim/yard';
+import type { Place } from '../sim/yard';
+import { places } from '../sim/yard';
 import * as examples from '../examples';
 import { others as otherLanguages, switchTo, text } from '../i18n';
 import type { Records } from '../records';
@@ -46,11 +47,11 @@ export class Bench {
   /** What was undone, newest last. */
   private readonly future: Blueprint[] = [];
   private readonly road = el('div', { className: 'road' });
-  private readonly narrower = arrow(text.narrower, 'M15 5l-7 7 7 7');
-  private readonly wider = arrow(text.wider, 'M9 5l7 7-7 7');
-  private readonly width = el('b');
-  /** Which of the gaps is in the road. */
-  gap = 0;
+  private readonly cards = {} as Record<Place, { root: HTMLElement; tab: HTMLButtonElement; less: HTMLButtonElement; more: HTMLButtonElement; words: HTMLElement }>;
+  /** Which of its sizes is picked for each place. */
+  readonly size: Record<Place, number> = { gap: 0, bell: 0 };
+  /** The place outside that is being tried. */
+  place: Place = 'gap';
   private hand: Hand | null = null;
   /** The part in hand when it comes from the machine, not the shelf. */
   private moving: number | null = null;
@@ -75,8 +76,8 @@ export class Bench {
     private readonly onChange: (b: Blueprint) => void,
     /** Before the page reloads. */
     private readonly onLeave: () => void,
-    private readonly records: Records,
-    private readonly onGap: (gap: number) => void,
+    private readonly records: Record<Place, Records>,
+    private readonly onSize: (place: Place, size: number) => void,
   ) {
     this.note.setAttribute('role', 'status');
     const clear = el('button', { className: 'plain', type: 'button' }, text.clear);
@@ -112,34 +113,62 @@ export class Bench {
         el('footer', {}, el('p', { lang: 'en' }, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab')), this.link, ...languages),
       ),
     );
-    for (const b of [this.narrower, this.wider]) b.addEventListener('mousedown', (e) => e.preventDefault());
-    this.narrower.addEventListener('click', () => this.pickGap(this.gap - 1));
-    this.wider.addEventListener('click', () => this.pickGap(this.gap + 1));
-    this.width.setAttribute('role', 'status');
-    this.road.append(el('h2', {}, text.gap), el('div', {}, this.narrower, this.width, this.wider), el('p'));
-    this.pickGap(records.next);
+    this.buildRoad();
     this.listen();
     this.refresh();
     this.select(null);
   }
 
-  /** Sets how wide the gap in the road is, and shows what crossed it. */
-  pickGap(gap: number): void {
-    this.gap = gap;
-    const best = this.records.at(gap);
-    this.width.textContent = text.metres(gaps[gap]!);
+  /** One place at a time, for want of room. The bell only hangs there when it is picked, or it would be in the way of what goes over the gap. */
+  private buildRoad(): void {
+    const all = Object.keys(places) as Place[];
+    const tabs = el('div', { className: 'choice' });
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', text.placesTitle);
+    for (const place of all) {
+      const { name, less, more } = text.places[place];
+      const tab = this.button(name, () => this.face(place));
+      const c = { tab, less: arrow(less, 'M15 5l-7 7 7 7'), more: arrow(more, 'M9 5l7 7-7 7'), words: el('b') };
+      c.words.setAttribute('role', 'status');
+      for (const b of [c.less, c.more]) b.addEventListener('mousedown', (e) => e.preventDefault());
+      c.less.addEventListener('click', () => this.pick(place, this.size[place] - 1));
+      c.more.addEventListener('click', () => this.pick(place, this.size[place] + 1));
+      const root = el('div', { className: 'card' }, el('div', { className: 'steps' }, c.less, c.words, c.more), el('p'));
+      this.cards[place] = { root, ...c };
+      tabs.append(tab);
+    }
+    this.road.append(tabs, ...all.map((o) => this.cards[o].root));
+    for (const place of [...all].reverse()) this.pick(place, this.records[place].next);
+  }
+
+  /** Turns the panel, and the yard, to one of the places. */
+  private face(place: Place): void {
+    this.place = place;
+    for (const [o, { root, tab }] of Object.entries(this.cards)) {
+      root.hidden = o !== place;
+      tab.setAttribute('aria-pressed', String(o === place));
+    }
+    this.onSize(place, this.size[place]);
+  }
+
+  /** Sets a place to one of its sizes, and shows what did it. */
+  pick(place: Place, size: number): void {
+    const { root, less, more, words } = this.cards[place];
+    this.size[place] = size;
+    const best = this.records[place].at(size);
+    words.textContent = text.metres(places[place][size]!);
     const focused = document.activeElement;
-    this.narrower.disabled = gap === 0;
-    this.wider.disabled = gap >= this.records.next;
+    less.disabled = size === 0;
+    more.disabled = size >= this.records[place].next;
     // Or the next Enter would turn the power on.
-    if (focused === this.narrower && this.narrower.disabled) this.wider.focus();
-    if (focused === this.wider && this.wider.disabled) this.narrower.focus();
-    const crossed = best && this.button(text.crossedBy(weightOf(best)), () => {
+    if (focused === less && less.disabled) more.focus();
+    if (focused === more && more.disabled) less.focus();
+    const done = best && this.button(text.takeOut(weightOf(best)), () => {
       this.set(best);
       this.stage.goHome();
     });
-    this.road.lastElementChild!.replaceWith(crossed ?? el('p', {}, text.notCrossed));
-    this.onGap(gap);
+    root.lastElementChild!.replaceWith(done ?? el('p', {}, text.places[place].notYet));
+    this.face(place);
   }
 
   /** Puts everything down before the machine leaves. */

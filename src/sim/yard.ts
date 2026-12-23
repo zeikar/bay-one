@@ -98,3 +98,23 @@ export const shelf: Box[] = [
   { size: [1, 0.08, 1.3], at: [8.1, 0.76, -2.8] },
   { size: [0.08, 0.72, 1.3], at: [8.56, 0.36, -2.8] },
 ];
+
+/** How high the bell can hang, as its rim above the road, in metres. */
+export const heights = Array.from({ length: 7 }, (_, i) => Math.round(20 + i * 8) / 10);
+
+/** What there is to do outside: each has its sizes, from the first to the hardest. */
+export const places = { gap: gaps, bell: heights };
+export type Place = keyof typeof places;
+
+/** It hangs over the middle of the road, by a link from its top. `crown` is its radius up there. */
+export const bell = { x: 4, z: 0, radius: 0.35, crown: 0.2, height: 0.6, link: 0.2, mass: 6, post: -2.2 };
+
+/** What holds the bell: a post clear of the road, and a boom from it. */
+export function gallows(rim: number): Box[] {
+  const thick = 0.14;
+  const top = rim + bell.height + bell.link;
+  return [
+    { size: [thick, top + thick, thick], at: [bell.x, (top + thick) / 2, bell.post] },
+    { size: [thick, thick, Math.abs(bell.post - bell.z)], at: [bell.x, top + thick / 2, (bell.post + bell.z) / 2] },
+  ];
+}

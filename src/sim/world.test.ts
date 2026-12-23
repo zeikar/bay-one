@@ -1,13 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { car, grabber, sweeper, walker } from '../examples';
 import type { Blueprint, Placed } from './blueprint';
+import { parseBlueprint } from './blueprint';
 import { waysToPlace } from './build';
 import type { Vec } from './grid';
 import { spin, turns } from './grid';
 import { battery as cell, gears, motor as spec } from './parts';
 import type { Position } from './power';
 import { loadPhysics, World } from './world';
-import { crates, gaps } from './yard';
+import { crates, gaps, heights } from './yard';
 
 beforeAll(loadPhysics);
 
@@ -172,6 +173,84 @@ describe('the gap in the road', () => {
     expect(w.middle(0)[0]).toBeGreaterThan(14);
     expect(w.crossed).toBe(false);
     w.free();
+  });
+});
+
+describe('the bell', () => {
+  const rings = (b: Blueprint, rim: number, levers: (seconds: number) => Record<number, Position>, seconds = 9): boolean => {
+    const w = new World(b, gaps[0], rim);
+    while (w.seconds < seconds && !w.rung) {
+      const now = levers(w.seconds);
+      w.step((i) => now[i] ?? 0);
+    }
+    const { rung } = w;
+    w.free();
+    return rung;
+  };
+  const ahead = (b: Blueprint): Record<number, Position> => Object.fromEntries(b.parts.flatMap((p, i) => (p.kind === 'lever' ? [[i, 1]] : [])));
+
+  it('hangs still until something strikes it', () => {
+    expect(rings(car, heights[0]!, () => ({}), 4)).toBe(false);
+    expect(rings(car, heights[0]!, () => ahead(car))).toBe(false);
+  });
+
+  it('is rung at its lowest by the example with an arm, once that is up', () => {
+    expect(rings(grabber, heights[0]!, (t) => (t < 1.5 ? { 5: 1 } : { 3: 1, 4: 1 }))).toBe(true);
+    expect(rings(grabber, heights[0]!, () => ({ 3: 1, 4: 1 }))).toBe(false);
+  });
+
+  // A car as low as it goes, and a column on it up to the top of the bay.
+  const upright = turns.findIndex(({ x }) => x[1] === 1);
+  const tall: Blueprint = {
+    ...car,
+    parts: [
+      ...car.parts.map((p): Placed => ({ ...p, at: [p.at[0], p.at[1] - 2, p.at[2]], ...(p.kind === 'motor' && { gear: 'strong' }) })),
+      ...[4, 9].map((y): Placed => ({ kind: 'beam', at: [0, y, -1], turn: upright })),
+      ...[12, 13].map((y): Placed => ({ kind: 'block', at: [0, y, -1], turn: 0 })),
+    ],
+  };
+
+  it('takes something that moves from the second height on', () => {
+    expect(parseBlueprint(JSON.stringify(tall))).not.toBeNull();
+    expect(rings(tall, heights[0]!, () => ahead(tall), 12)).toBe(true);
+    expect(rings(tall, heights[1]!, () => ahead(tall), 12)).toBe(false);
+  });
+
+  it('is rung higher up by a long tail that flies over when the wheels are thrown back', () => {
+    const tail: Blueprint = {
+      v: 3,
+      parts: [
+        { kind: 'beam', at: [3, 3, 0], turn: upright },
+        ...[1, -4, -9].map((x): Placed => ({ kind: 'beam', at: [x, 6, 0], turn: 0 })),
+        { kind: 'battery', at: [3, 7, 0], turn: 0 },
+        { kind: 'lever', at: [2, 7, 0], turn: 0, keys: 0, stays: false },
+        ...[-1, 1].flatMap((z): Placed[] => [
+          { kind: 'motor', at: [3, 1, z], turn: turns.findIndex(({ y }) => y[2] === z), gear: 'fast', reversed: z > 0 },
+          { kind: 'wheel', at: [3, 1, 2 * z], turn: turns.findIndex(({ y }) => y[2] === 1) },
+        ]),
+      ],
+      cables: [[4, 5], [5, 6], [5, 8]],
+    };
+    const w = new World(tail, gaps[0], heights[1]);
+    let back = false;
+    while (w.seconds < 9 && !w.rung) {
+      back ||= w.middle(7)[0] > 3.6;
+      w.step((i) => (i === 5 ? (back ? -1 : 1) : 0));
+    }
+    expect(w.rung).toBe(true);
+    w.free();
+  });
+
+  it('leaves the yard as it was when it is not there', () => {
+    const end = (rim: number | null): string => {
+      const w = new World(car, gaps[0], rim);
+      while (w.seconds < 3) w.step((i) => ahead(car)[i] ?? 0);
+      const poses = JSON.stringify(car.parts.map((_, i) => w.poseOf(i)));
+      w.free();
+      return poses;
+    };
+    // The car passes well below it.
+    expect(end(heights.at(-1)!)).toBe(end(null));
   });
 });
 

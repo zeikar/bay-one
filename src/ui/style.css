@@ -223,15 +223,31 @@ button {
   justify-items: center;
 }
 
-.road h2 {
-  font-family: 'Do Hyeon', sans-serif;
-  font-weight: 400;
-  font-size: 1.1rem;
-}
-
-.road div {
+.road .steps {
   display: flex;
   align-items: center;
+}
+
+.card {
+  display: grid;
+  justify-items: center;
+}
+
+.card[hidden] {
+  display: none;
+}
+
+.road .choice {
+  margin-bottom: 0.2rem;
+}
+
+.road .choice .plain {
+  padding: 0.25rem 0.7rem;
+  background: none;
+}
+
+.road .choice .plain[aria-pressed='true'] {
+  background: var(--paper);
 }
 
 .road b {
@@ -245,7 +261,7 @@ button {
   padding: 0.3rem 0.5rem;
 }
 
-.road > .plain {
+.card > .plain {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
@@ -633,8 +649,26 @@ button {
     padding-block: 0;
   }
 
-  .road h2 {
-    display: none;
+  /* The two places one above the other, beside the size, which leaves the height as it was. */
+  .road {
+    grid-auto-flow: column;
+    align-items: center;
+    padding-inline: 0.3rem;
+  }
+
+  .road .choice {
+    flex-direction: column;
+    margin: 0;
+  }
+
+  .road .choice .plain {
+    min-width: 2.2rem;
+    padding: 0.05rem 0.45rem;
+  }
+
+  /* So that what a part offers ends before the road. */
+  .details:not(:empty) {
+    margin-right: 4.2rem;
   }
 
   .road .plain,

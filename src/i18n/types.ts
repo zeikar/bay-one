@@ -1,4 +1,5 @@
 import type { Gear, Kind } from '../sim/parts';
+import type { Place } from '../sim/yard';
 
 type Names<K extends string> = Record<K, string>;
 
@@ -28,16 +29,19 @@ export interface Strings {
   full: string;
   examplesTitle: string;
   examples: Names<'car' | 'grabber' | 'walker' | 'sweeper'>;
-  /** The gap in the road, and how wide it is. */
-  gap: string;
   metres: (m: number) => string;
-  narrower: string;
-  wider: string;
-  notCrossed: string;
-  /** Puts the lightest machine that crossed back in the bay. */
-  crossedBy: (kg: number) => string;
-  /** On crossing: the weight, the lightest before it if any, and the next gap when this one is new. */
-  crossed: (m: number, kg: number, before: number | null, next: number | null) => string;
+  /** Which of the places outside the panel is about. */
+  placesTitle: string;
+  places: Record<Place, {
+    name: string;
+    less: string;
+    more: string;
+    notYet: string;
+    /** On doing it: the size, the weight, the lightest before it if any, and the next size when this one is new. */
+    done: (m: number, kg: number, before: number | null, next: number | null) => string;
+  }>;
+  /** Puts the lightest machine that did it back in the bay. */
+  takeOut: (kg: number) => string;
   undo: string;
   redo: string;
   clear: string;

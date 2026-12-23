@@ -10,13 +10,17 @@ import { parseBlueprint, weightOf } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
 import { DT, loadPhysics, World } from './sim/world';
 import { Bench } from './ui/bench';
+import { Chime } from './ui/chime';
 import { el, isTap } from './ui/dom';
 import { Drive } from './ui/drive';
-import { gaps } from './sim/yard';
+import type { Place } from './sim/yard';
+import { places } from './sim/yard';
 import { Stage } from './view/stage';
 
 /** The door goes up while the machine is let down from its stand. */
 const DOOR_SECONDS = 0.7;
+/** Metres a second that a blow has to change the bell's speed by to be heard, but for the first. */
+const LOUD = 0.3;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 
 const KEY = 'bay-one:machine';
@@ -55,20 +59,21 @@ async function open(): Promise<void> {
   const linked = location.hash.length > 1;
   let blueprint = fromAddress() ?? fromLastTime() ?? examples.car;
   let world: World | null = null;
+  const chime = new Chime();
   let main = 0;
   let door = 0;
   let owed = 0;
   let lastFocus: Element | null = null;
   let saving = 0;
-  /** The gap for the next time out, once this one is crossed. */
-  let next = 0;
-  const records = new Records();
+  /** Where to go on the next time out, at each place that was done this time. */
+  let next: [Place, number][] = [];
+  const records = { gap: new Records('bay-one:gaps', places.gap.length), bell: new Records('bay-one:bells', places.bell.length) };
   const save = (): void => {
     clearTimeout(saving);
     saving = 0;
     history.replaceState(null, '', `#${toLink(blueprint)}`);
-    // Neither an emptied bay nor a look at an example or at what crossed a gap is worth losing the player's own machine for.
-    if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint) || records.holds(blueprint)) return;
+    // Neither an emptied bay nor a look at an example or at what did a place is worth losing the player's own machine for.
+    if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint) || records.gap.holds(blueprint) || records.bell.holds(blueprint)) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(blueprint));
     } catch {
@@ -87,7 +92,10 @@ async function open(): Promise<void> {
     saving = setTimeout(save, 200);
     stage.showBuild(b);
     bench.start.disabled = bench.link.disabled = b.parts.length === 0;
-  }, () => saving && save(), records, (gap) => stage.outside.setGap(gaps[gap]!, records.at(gap) !== null));
+  }, () => saving && save(), records, (place, size) => {
+    stage.outside.setSize(place, places[place][size]!, records[place].at(size) !== null);
+    stage.outside.hangBell(place === 'bell' ? places.bell[size]! : null);
+  });
   bench.start.disabled = bench.link.disabled = blueprint.parts.length === 0;
   ui.append(bench.root);
   if (linked && !fromAddress()) bench.say(text.badBlueprint);
@@ -99,7 +107,10 @@ async function open(): Promise<void> {
     if (world || blueprint.parts.length === 0) return;
     bench.leave();
     stage!.showBuild(blueprint);
-    world = new World(blueprint, gaps[bench.gap]);
+    const rim = bench.place === 'bell' ? places.bell[bench.size.bell]! : null;
+    world = new World(blueprint, places.gap[bench.size.gap], rim);
+    if (rim !== null) chime.wake();
+    next = [];
     // Whatever is steered is what to look at.
     main = Math.max(0, blueprint.parts.findIndex((p) => p.kind === 'lever' || p.kind === 'battery'));
     owed = 0;
@@ -112,19 +123,21 @@ async function open(): Promise<void> {
     stage!.setCovered(0);
   }
 
-  function celebrate(): void {
-    const { gap } = bench;
-    const before = records.at(gap);
-    records.keep(gap, blueprint);
-    // Only the first time over: whoever went back for a lighter machine stays at that gap.
-    next = before || records.next === gap ? gap : records.next;
-    drive.tell('crossed', text.crossed(gaps[gap]!, weightOf(blueprint), before && weightOf(before), next === gap ? null : gaps[next]!));
-    stage!.outside.setGap(gaps[gap]!, true);
+  function celebrate(place: Place): void {
+    const [size, sizes, kept] = [bench.size[place], places[place], records[place]];
+    const before = kept.at(size);
+    kept.keep(size, blueprint);
+    // Only the first time: whoever went back for a lighter machine stays at that size.
+    const then = before ? size : kept.next;
+    next.push([place, then]);
+    drive.tell(place, text.places[place].done(sizes[size]!, weightOf(blueprint), before && weightOf(before), then === size ? null : sizes[then]!), true);
+    stage!.outside.setSize(place, sizes[size]!, true);
   }
 
   function goBack(): void {
     if (!world) return;
-    if (world.crossed) bench.pickGap(next);
+    // The panel ends on the one done last.
+    for (const [place, size] of next) bench.pick(place, size);
     world.free();
     world = null;
     door = 0;
@@ -175,10 +188,17 @@ async function open(): Promise<void> {
       if (door < 1) {
         door = Math.min(1, door + dt / DOOR_SECONDS);
         stage!.garage.openDoor(door);
-      } else for (owed += dt; owed >= DT; owed -= DT) world.step(drive.position);
+      } else {
+        for (owed += dt; owed >= DT; owed -= DT) {
+          const silent = !world.rung;
+          world.step(drive.position);
+          if (world.blow > LOUD || (silent && world.rung)) chime.ring(world.blow);
+        }
+      }
       stage!.showRun(blueprint, world, drive.position, main, (1 - door) ** 2, dt);
       drive.show(world);
-      if (world.crossed && !drive.knows('crossed')) celebrate();
+      if (world.crossed && !drive.knows('gap')) celebrate('gap');
+      if (world.rung && !drive.knows('bell')) celebrate('bell');
     }
     stage!.render(dt);
     requestAnimationFrame(frame);

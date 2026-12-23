@@ -1,5 +1,8 @@
 import type { Strings } from './types';
 
+const lighter = (kg: number, before: number | null): string =>
+  before === null ? '' : kg < before ? ` That’s ${before - kg} kg lighter than before.` : ` Your lightest is ${before} kg.`;
+
 export const en: Strings = {
   part: { block: 'Block', beam: 'Beam', plate: 'Plate', axle: 'Axle', wheel: 'Wheel', motor: 'Motor', battery: 'Battery', lever: 'Lever' },
   about: {
@@ -31,15 +34,25 @@ export const en: Strings = {
   full: 'The bay is full.',
   examplesTitle: 'Take one apart',
   examples: { car: 'Car', grabber: 'Grabber', walker: 'Walker', sweeper: 'Sweeper' },
-  gap: 'Gap in the road',
   metres: (m) => `${m.toFixed(1)} m`,
-  narrower: 'Narrower gap',
-  wider: 'Wider gap',
-  notCrossed: 'Not crossed yet',
-  crossedBy: (kg) => `Take out: ${kg} kg`,
-  crossed: (m, kg, before, next) => `Over the ${m.toFixed(1)} m gap with ${kg} kg! ${
-    before === null ? '' : kg < before ? `That’s ${before - kg} kg lighter than before.` : `Your lightest is ${before} kg.`
-  }${next === null ? '' : `Next time it’s ${next.toFixed(1)} m.`}`,
+  placesTitle: 'Places outside',
+  places: {
+    gap: {
+      name: 'Gap',
+      less: 'Narrower gap',
+      more: 'Wider gap',
+      notYet: 'Not crossed yet',
+      done: (m, kg, before, next) => `Over the ${m.toFixed(1)} m gap with ${kg} kg!${lighter(kg, before)}${next === null ? '' : ` Next time it’s ${next.toFixed(1)} m.`}`,
+    },
+    bell: {
+      name: 'Bell',
+      less: 'Lower bell',
+      more: 'Higher bell',
+      notYet: 'Not rung yet',
+      done: (m, kg, before, next) => `Rang the bell at ${m.toFixed(1)} m with ${kg} kg!${lighter(kg, before)}${next === null ? '' : ` Next time it hangs at ${next.toFixed(1)} m.`}`,
+    },
+  },
+  takeOut: (kg) => `Take out: ${kg} kg`,
   undo: 'Undo',
   redo: 'Redo',
   clear: 'Clear',

@@ -8,7 +8,7 @@ import type { Kind } from './parts';
 import { AIR_TEMP, battery, CELL, gears, HOLDING, motor, parts, WHEEL_RADIUS } from './parts';
 import type { Feed, Network, Position } from './power';
 import { supply, trace } from './power';
-import { bench, crate, crates, farEdge, farSide, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, trees, trunk } from './yard';
+import { bell, bench, crate, crates, farEdge, farSide, gallows, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, trees, trunk } from './yard';
 
 /** Loads the physics engine. Await once before the first World. */
 export const loadPhysics = (): Promise<void> => RAPIER.init();
@@ -24,6 +24,8 @@ const GAP = 0.05 * CELL;
 const ROUND = 0.03 * CELL;
 /** A cable gives this much more than the distance it was fitted over, in metres. */
 const SLACK = 0.5;
+/** Metres a second that count as a blow to the bell. Untouched it hangs perfectly still. */
+const STRUCK = 0.05;
 /** Anything this far down fell off the edge. */
 const LOST = -25;
 /** Newton metres for each radian a second: enough to stop anything that a limited force can stop. */
@@ -109,6 +111,10 @@ export class World {
   crossed = false;
   /** It was over the gap whole, but not for long enough. */
   slipped = false;
+  /** The bell moved. Nothing in the yard moves by itself, so the machine struck it, or something the machine threw. */
+  rung = false;
+  /** How much the last step changed the bell's speed, in metres a second. A blow does that at once, its own swing hardly. */
+  blow = 0;
   /** Something fell off the edge of the yard. */
   lost = false;
   /** How far the whole build was lowered to stand on the floor, in metres. */
@@ -125,6 +131,8 @@ export class World {
   /** Every body with a wheel in it. */
   private readonly rolling: RAPIER.RigidBody[];
   private readonly crates: RAPIER.RigidBody[];
+  private readonly bell: RAPIER.RigidBody | null;
+  private swing = 0;
   private readonly cableLength: number[];
   private network: Network = { feeds: [], braked: new Set() };
   /** Volts across each motor, or null while nothing is joined to it. */
@@ -136,7 +144,8 @@ export class World {
   private across = 0;
   private steps = 0;
 
-  constructor(private readonly blueprint: Blueprint, private readonly gap = gaps[0]!) {
+  /** `rim` is how high the bell hangs, or null for a yard without one. */
+  constructor(private readonly blueprint: Blueprint, private readonly gap = gaps[0]!, readonly rim: number | null = null) {
     const all = blueprint.parts;
     this.temps = all.map(() => AIR_TEMP);
     this.charge = all.map(() => 1);
@@ -230,6 +239,7 @@ export class World {
       world.createCollider(RAPIER.ColliderDesc.roundCuboid(half, half, half, 0.01).setMass(crate.mass).setFriction(0.6), body);
       return body;
     });
+    this.bell = rim === null ? null : this.hangBell(rim);
     this.cableLength = blueprint.cables.map((_, i) => this.cableSpan(i) + SLACK);
     this.along = all.map((_, i) => this.middle(i)[0]);
   }
@@ -260,6 +270,28 @@ export class World {
     world.createCollider(grip(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(...at)));
   }
 
+  /** From a post and a boom that nothing moves, free to swing every way. */
+  private hangBell(rim: number): RAPIER.RigidBody {
+    const { world } = this;
+    const { x, z, radius, crown, height, link, mass } = bell;
+    for (const { size: [w, h, d], at } of gallows(rim)) world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(...at).setFriction(0.5));
+    // Its own frame starts where it hangs from.
+    const hook = { x, y: rim + height + link, z };
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, hook.y, z).setLinearDamping(0.6).setAngularDamping(0.6));
+    const round = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
+    const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(round.flatMap((a) => [[radius, height], [crown, 0]].flatMap(([r, down]) => [Math.cos(a) * r!, -link - down!, Math.sin(a) * r!]))));
+    if (!hull) throw new Error('The bell has no volume');
+    world.createCollider(hull.setMass(mass).setFriction(0.3), body);
+    const beam = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    world.createImpulseJoint(RAPIER.JointData.spherical(hook, { x: 0, y: 0, z: 0 }), beam, body, true);
+    return body;
+  }
+
+  /** Where the bell is hung from, and how it swings there. */
+  bellAt(): Pose | null {
+    return this.bell && { at: tuple(this.bell.translation()), turn: this.bell.rotation() };
+  }
+
   /** Advances one DT with the levers as `position` has them, by place in the list of parts. */
   step(position: (part: number) => Position): void {
     this.wire(position);
@@ -277,6 +309,12 @@ export class World {
     this.blueprint.cables.forEach((_, i) => {
       if (!this.unplugged.has(i) && this.cableSpan(i) > this.cableLength[i]!) this.unplugged.add(i);
     });
+    if (this.bell) {
+      const speed = Math.hypot(...tuple(this.bell.linvel()));
+      this.blow = Math.abs(speed - this.swing);
+      this.swing = speed;
+      this.rung ||= speed > STRUCK;
+    }
     // Asking after every part is slow, and none gets far in so few steps.
     if (this.steps++ % LOOK === 0) this.lookAcross();
     // A machine stops falling all at once, or it would end up in pieces.

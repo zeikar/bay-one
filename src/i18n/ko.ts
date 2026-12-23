@@ -1,5 +1,8 @@
 import type { Strings } from './types';
 
+const lighter = (kg: number, before: number | null): string =>
+  before === null ? '' : kg < before ? ` 전보다 ${before - kg} kg 가벼워요.` : ` 제일 가벼운 기록은 ${before} kg이에요.`;
+
 export const ko: Strings = {
   part: { block: '블록', beam: '막대', plate: '판', axle: '회전축', wheel: '바퀴', motor: '모터', battery: '배터리', lever: '레버' },
   about: {
@@ -31,15 +34,25 @@ export const ko: Strings = {
   full: '자리가 꽉 찼어요.',
   examplesTitle: '뜯어보기',
   examples: { car: '자동차', grabber: '집게차', walker: '걷는 기계', sweeper: '휘두르는 기계' },
-  gap: '길에 난 틈',
   metres: (m) => `${m.toFixed(1)} m`,
-  narrower: '더 좁은 틈',
-  wider: '더 넓은 틈',
-  notCrossed: '아직 못 건넜어요',
-  crossedBy: (kg) => `${kg} kg 기계 꺼내기`,
-  crossed: (m, kg, before, next) => `${m.toFixed(1)} m 틈을 ${kg} kg으로 건넜어요! ${
-    before === null ? '' : kg < before ? `전보다 ${before - kg} kg 가벼워요.` : `제일 가벼운 기록은 ${before} kg이에요.`
-  }${next === null ? '' : `다음 틈은 ${next.toFixed(1)} m예요.`}`,
+  placesTitle: '바깥에 있는 곳',
+  places: {
+    gap: {
+      name: '틈',
+      less: '더 좁은 틈',
+      more: '더 넓은 틈',
+      notYet: '아직 못 건넜어요',
+      done: (m, kg, before, next) => `${m.toFixed(1)} m 틈을 ${kg} kg으로 건넜어요!${lighter(kg, before)}${next === null ? '' : ` 다음 틈은 ${next.toFixed(1)} m예요.`}`,
+    },
+    bell: {
+      name: '종',
+      less: '더 낮은 종',
+      more: '더 높은 종',
+      notYet: '아직 못 울렸어요',
+      done: (m, kg, before, next) => `${m.toFixed(1)} m 높이의 종을 ${kg} kg으로 울렸어요!${lighter(kg, before)}${next === null ? '' : ` 다음에는 ${next.toFixed(1)} m에 걸려요.`}`,
+    },
+  },
+  takeOut: (kg) => `${kg} kg 기계 꺼내기`,
   undo: '되돌리기',
   redo: '다시 하기',
   clear: '비우기',

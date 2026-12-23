@@ -29,6 +29,8 @@ interface Socket {
 const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 const vector = (v: Vec): THREE.Vector3 => new THREE.Vector3(...v);
 
+/** Metres from the machine that the camera may go, but for a bell that hangs too high for that. */
+const FARTHEST = 14;
 /** Where the camera goes to look out of the door: behind the machine, a little to its right. */
 const BEHIND = { theta: -Math.PI / 2 + 0.28, phi: 1.3 };
 
@@ -55,9 +57,11 @@ export class Stage {
   private followed: THREE.Vector3 | null = null;
   /** Where the camera was when the machine went out. */
   private left: { at: THREE.Vector3; to: THREE.Vector3; aspect: number } | null = null;
+  /** Whether there is something high outside to look at. */
+  private high = false;
   private away = 0;
   /** How far round the camera goes meanwhile. */
-  private swing = { theta: 0, phi: 0 };
+  private swing = { theta: 0, phi: 0, back: 1, up: 0 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -87,7 +91,7 @@ export class Stage {
     this.controls.enablePan = false;
     this.controls.enableDamping = true;
     this.controls.minDistance = 1.6;
-    this.controls.maxDistance = 14;
+    this.controls.maxDistance = FARTHEST;
     this.controls.maxPolarAngle = 1.5;
     this.controls.target.set(ORIGIN[0], 0.62, ORIGIN[2]);
     this.goHome();
@@ -136,7 +140,8 @@ export class Stage {
     this.machine.position.y = 0;
     this.stand.visible = standFree(taken);
     this.puffs.clear();
-    this.outside.resetCrates();
+    this.controls.maxDistance = FARTHEST;
+    this.outside.reset();
   }
 
   /** Plugs into the bare face that looks most towards the other end, or up. */
@@ -273,6 +278,12 @@ export class Stage {
       g.position.set(...at);
       g.quaternion.copy(turn);
     });
+    this.high = world.rim !== null && sink === 0;
+    const hung = world.bellAt();
+    if (hung) {
+      this.outside.bell.position.set(...hung.at);
+      this.outside.bell.quaternion.copy(hung.turn);
+    }
     this.cables.forEach(({ cable }, i) => (cable.root.visible = !world.unplugged.has(i)));
     this.layCables();
     this.stand.visible = this.stand.visible && sink > 0;
@@ -288,6 +299,8 @@ export class Stage {
 
     // The camera keeps its distance and goes where the machine goes.
     const now = vector(world.middle(main));
+    // A machine that throws itself about must not take the bell out of the picture.
+    if (world.rim !== null) now.y = groundAt(now.x);
     if (this.followed) {
       const step = now.clone().sub(this.followed).multiplyScalar(1 - Math.exp(-dt * 8));
       this.followed.add(step);
@@ -299,14 +312,26 @@ export class Stage {
       this.away = 1;
       // Behind the machine, so that its left is on the left and the road is ahead.
       const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
-      this.swing = { theta: Math.atan2(Math.sin(BEHIND.theta - from.theta), Math.cos(BEHIND.theta - from.theta)), phi: BEHIND.phi - from.phi };
+      // Far enough to have the bell in the picture above the machine, and up enough to have both between the
+      // gauges and the levers, which leave a narrow screen less room.
+      const [far, up] = this.camera.aspect < 1 ? [3.3, 0.15] : [2.5, 0.11];
+      const high = world.rim === null ? 0 : far * (world.rim + 0.9);
+      const back = Math.max(high, Math.min(FARTHEST, 1.73 * from.radius));
+      this.controls.maxDistance = Math.max(FARTHEST, high * 1.2);
+      this.swing = {
+        theta: Math.atan2(Math.sin(BEHIND.theta - from.theta), Math.cos(BEHIND.theta - from.theta)),
+        phi: BEHIND.phi - from.phi,
+        back: back / from.radius,
+        up: high && Math.max(0, up * back - this.controls.target.y),
+      };
     }
     // And steps back a little at first, to see where it is going.
     if (this.away > 0) {
       const step = stillness.matches ? this.away : Math.min(this.away, dt * 1.2);
       this.away -= step;
       const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
-      from.radius *= 1 + step * 0.55;
+      from.radius *= this.swing.back ** step;
+      this.controls.target.y += this.swing.up * step;
       from.theta += this.swing.theta * step;
       from.phi += this.swing.phi * step;
       this.camera.position.setFromSpherical(from.makeSafe()).add(this.controls.target);
@@ -323,7 +348,7 @@ export class Stage {
     this.camera.setViewOffset(w, h, 0, this.covered / 2, w, h);
     this.controls.update(dt);
     this.camera.position.y = Math.max(groundAt(this.camera.position.x) + 0.15, this.camera.position.y);
-    this.garage.showFrom(this.camera.position, this.controls.target);
+    this.garage.showFrom(this.camera.position, this.controls.target, this.high && this.followed !== null);
     this.sun.target.position.copy(this.controls.target);
     this.sun.position.copy(this.controls.target).add(new THREE.Vector3(7, 13, 10));
     this.puffs.update(dt);

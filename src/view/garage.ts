@@ -57,7 +57,7 @@ export class Garage {
   }
 
   /** Hides what the camera would otherwise be looking at the back of, or through at a machine that went out. */
-  showFrom(camera: THREE.Vector3, target: THREE.Vector3): void {
+  showFrom(camera: THREE.Vector3, target: THREE.Vector3, high: boolean): void {
     this.behind.visible = camera.z > BACK_Z;
     this.side.visible = camera.x > BACK_X - 0.2;
     this.roof.visible = camera.y < HEIGHT - 0.2;
@@ -70,7 +70,7 @@ export class Garage {
     const overDoor = camera.y > DOOR_HEIGHT - 0.3 && (target.x > -1 ? camera.x < target.x : camera.x > target.x);
     // From the road side it would hide a machine that is still in the bay.
     const fromRoad = target.x > 0 && (camera.z > FRONT_Z || camera.y > HEIGHT);
-    this.door.visible = (camera.x < 0.2 || fromRoad) && !overDoor;
+    this.door.visible = (camera.x < 0.2 || fromRoad) && !overDoor && !high;
   }
 
   /** 0 is shut, 1 is open: the slats go up and vanish into the roll. */
