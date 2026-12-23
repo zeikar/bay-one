@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { crate, crates, farSide, gaps, garage, groundAt, HALF_WIDTH, profile, ramp, shelf, trees, trunk } from '../sim/yard';
+import { crate, crates, farSide, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, trees, trunk } from '../sim/yard';
 import { box, mesh, paint, palette, tube } from './shapes';
 
 const layers: [top: number, bottom: number, color: number][] = [
@@ -34,15 +34,15 @@ class Sign {
   constructor() {
     [this.picture.width, this.picture.height] = [256, 128];
     this.face.colorSpace = THREE.SRGBColorSpace;
-    const [x, z] = [ramp.x + ramp.length - 0.3, ramp.z - ramp.width / 2 - 0.4];
-    const post = paint(palette.deepGreen);
-    this.root.add(box(0.07, 1.7, 0.07, post, x, 0.85, z));
+    const [x, , z] = post.at;
+    const green = paint(palette.deepGreen);
+    this.root.add(box(...post.size, green, ...post.at));
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshBasicMaterial({ map: this.face }));
     board.rotation.y = -Math.PI / 2;
     board.position.set(x - 0.05, 1.7, z);
     // The lettering may come after the first drawing.
     void document.fonts.load(LETTERS).then(() => this.draw());
-    this.root.add(board, box(0.04, 0.6, 1.15, post, x - 0.02, 1.7, z));
+    this.root.add(board, box(0.04, 0.6, 1.15, green, x - 0.02, 1.7, z));
   }
 
   show(words: string, crossed: boolean): void {

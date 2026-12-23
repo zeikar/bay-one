@@ -307,7 +307,7 @@ export class Stage {
     this.camera.setViewOffset(w, h, 0, this.covered / 2, w, h);
     this.controls.update(dt);
     this.camera.position.y = Math.max(groundAt(this.camera.position.x) + 0.15, this.camera.position.y);
-    this.garage.showFrom(this.camera.position);
+    this.garage.showFrom(this.camera.position, this.controls.target);
     this.sun.target.position.copy(this.controls.target);
     this.sun.position.copy(this.controls.target).add(new THREE.Vector3(7, 13, 10));
     this.puffs.update(dt);

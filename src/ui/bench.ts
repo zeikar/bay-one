@@ -42,6 +42,7 @@ export class Bench {
   private readonly road = el('div', { className: 'road' });
   private readonly narrower = arrow(text.narrower, 'M15 5l-7 7 7 7');
   private readonly wider = arrow(text.wider, 'M9 5l7 7-7 7');
+  private readonly width = el('b');
   /** Which of the gaps is in the road. */
   gap = 0;
   private hand: Hand | null = null;
@@ -106,6 +107,8 @@ export class Bench {
     for (const b of [this.narrower, this.wider]) b.addEventListener('mousedown', (e) => e.preventDefault());
     this.narrower.addEventListener('click', () => this.pickGap(this.gap - 1));
     this.wider.addEventListener('click', () => this.pickGap(this.gap + 1));
+    this.width.setAttribute('role', 'status');
+    this.road.append(el('h2', {}, text.gap), el('div', {}, this.narrower, this.width, this.wider), el('p'));
     this.pickGap(records.next);
     this.listen();
     this.refresh();
@@ -116,17 +119,18 @@ export class Bench {
   pickGap(gap: number): void {
     this.gap = gap;
     const best = this.records.at(gap);
+    this.width.textContent = text.metres(gaps[gap]!);
+    const focused = document.activeElement;
     this.narrower.disabled = gap === 0;
     this.wider.disabled = gap >= this.records.next;
+    // Or the next Enter would turn the power on.
+    if (focused === this.narrower && this.narrower.disabled) this.wider.focus();
+    if (focused === this.wider && this.wider.disabled) this.narrower.focus();
     const crossed = best && this.button(text.crossedBy(weightOf(best)), () => {
       this.set(best);
       this.stage.goHome();
     });
-    this.road.replaceChildren(
-      el('h2', {}, text.gap),
-      el('div', {}, this.narrower, el('b', {}, text.metres(gaps[gap]!)), this.wider),
-      crossed ?? el('p', {}, text.notCrossed),
-    );
+    this.road.lastElementChild!.replaceWith(crossed ?? el('p', {}, text.notCrossed));
     this.onGap(gap);
   }
 

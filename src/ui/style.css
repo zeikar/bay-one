@@ -591,6 +591,13 @@ button {
     font-size: 0.875rem;
   }
 
+  /* In one row, or the button to go out covers it. */
+  .road {
+    grid-auto-flow: column;
+    align-items: center;
+    padding-block: 0.2rem;
+  }
+
   /* Beside the gauges, and under the button. */
   .news {
     inset: auto 1.25rem 10rem 17rem;
@@ -611,7 +618,8 @@ button {
 
 /* The title gives way, so that the names stay clear of undo. */
 @media (max-height: 500px) and (max-width: 640px) {
-  .samples h2 {
+  .samples h2,
+  .road h2 {
     display: none;
   }
 }

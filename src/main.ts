@@ -67,13 +67,14 @@ async function open(): Promise<void> {
   let saving = 0;
   /** The gap for the next time out, once this one is crossed. */
   let next = 0;
+  const records = new Records();
   const save = (): void => {
     clearTimeout(saving);
     saving = 0;
     const json = JSON.stringify(blueprint);
     history.replaceState(null, '', `#${encodeURIComponent(json)}`);
-    // Neither an emptied bay nor a look at an example is worth losing the player's own machine for.
-    if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint)) return;
+    // Neither an emptied bay nor a look at an example or at what crossed a gap is worth losing the player's own machine for.
+    if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint) || records.holds(blueprint)) return;
     try {
       localStorage.setItem(KEY, json);
     } catch {
@@ -85,7 +86,6 @@ async function open(): Promise<void> {
 
   stage.showBuild(blueprint);
   const drive = new Drive();
-  const records = new Records();
   const bench = new Bench(blueprint, stage, canvas, (b) => {
     blueprint = b;
     // Not on every change: Safari refuses more than ten a second.

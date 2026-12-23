@@ -52,12 +52,13 @@ export class Garage {
     this.addLamp(-3);
   }
 
-  /** Hides what the camera would otherwise be looking at the back of. */
-  showFrom(camera: THREE.Vector3): void {
+  /** Hides what the camera would otherwise be looking at the back of, or through at a machine that went out. */
+  showFrom(camera: THREE.Vector3, target: THREE.Vector3): void {
     this.behind.visible = camera.z > BACK_Z;
     this.side.visible = camera.x > BACK_X - 0.2;
     this.roof.visible = camera.y < HEIGHT - 0.2;
-    this.door.visible = camera.x < 0.2 || camera.z > FRONT_Z || camera.y > HEIGHT;
+    const overDoor = target.x > -1 && camera.x < target.x && camera.y > DOOR_HEIGHT - 0.3;
+    this.door.visible = (camera.x < 0.2 || camera.z > FRONT_Z || camera.y > HEIGHT) && !overDoor;
   }
 
   /** 0 is shut, 1 is open: the slats go up and vanish into the roll. */

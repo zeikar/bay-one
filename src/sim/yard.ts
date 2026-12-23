@@ -84,6 +84,9 @@ export const trees = Array.from({ length: 17 }, (_, i) => ({
 /** A trunk's radius, how high it goes and how deep it is planted, for a tree of size 1 but for the depth. */
 export const trunk = { radius: 0.09, height: 1.4, depth: 0.3 };
 
+/** What holds up the board with the width of the gap, clear of the road. */
+export const post: Box = { size: [0.07, 1.7, 0.07], at: [ramp.x + ramp.length - 0.3, 0.85, ramp.z - ramp.width / 2 - 0.7] };
+
 export const crate = { size: 0.5, mass: 5 };
 /** The middles of the crates: a stack for knocking over, and one by itself in front of the shelf. */
 export const crates: Vec[] = [...[3, 2, 1].flatMap((count, row) =>

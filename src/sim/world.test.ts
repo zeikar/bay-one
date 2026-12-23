@@ -138,6 +138,28 @@ describe('the gap in the road', () => {
     const there = { ...car, parts: car.parts.map((p): Placed => ({ ...p, at: [p.at[0] + 80, p.at[1] + 4, p.at[2]] })) };
     expect(crosses(there, gaps[0]!, {})).toBe(false);
   });
+
+  it("isn't crossed by going out on the ground astride the road, with the battery above it", () => {
+    const plan: Placed[] = [
+      { kind: 'battery', at: [0, 7, 0], turn: 0 },
+      { kind: 'lever', at: [-1, 7, 0], turn: 0, keys: 0, stays: false },
+      { kind: 'beam', at: [0, 6, 0], turn: 0 },
+      ...[-3, 3].flatMap((x) => [-5, 0, 5].map((z): Placed => ({ kind: 'beam', at: [x, 6, z], turn: 1 }))),
+    ];
+    const cables: [number, number][] = [[0, 1]];
+    const sideways = (z: number): number => car.parts.find((p) => p.kind === 'motor' && Math.sign(p.at[2]) === z)!.turn;
+    for (const x of [-3, 3]) for (const z of [-1, 1]) {
+      for (const y of [6, 5, 4, 3]) plan.push({ kind: 'block', at: [x, y, z * 8], turn: 0 });
+      cables.push([1, plan.length]);
+      plan.push({ kind: 'motor', at: [x, 2, z * 8], turn: sideways(z), gear: 'middle', reversed: z > 0 }, { kind: 'wheel', at: [x, 2, z * 9], turn: car.parts.find((p) => p.kind === 'wheel')!.turn });
+    }
+    const w = new World({ v: 3, parts: plan, cables }, gaps[0]!);
+    while (w.seconds < 10) w.step((i) => (i === 1 ? 1 : 0));
+    // It did get there, on the hill.
+    expect(w.middle(0)[0]).toBeGreaterThan(14);
+    expect(w.crossed).toBe(false);
+    w.free();
+  });
 });
 
 it('gives the same result every time', () => {

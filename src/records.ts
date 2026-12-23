@@ -9,16 +9,25 @@ export class Records {
   private readonly best: (Blueprint | null)[] = gaps.map(() => null);
 
   constructor() {
+    this.load();
+  }
+
+  private load(): void {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
       if (Array.isArray(saved)) gaps.forEach((_, i) => (this.best[i] = parseBlueprint(JSON.stringify(saved[i] ?? null))));
     } catch {
-      // Storage is blocked or holds nothing we wrote, so every gap is still to cross.
+      // Storage is blocked or holds nothing we wrote, so what this page knows is all there is.
     }
   }
 
   at(gap: number): Blueprint | null {
     return this.best[gap] ?? null;
+  }
+
+  /** Whether this very blueprint is one of ours. A change makes a new one. */
+  holds(b: Blueprint): boolean {
+    return this.best.includes(b);
   }
 
   /** The gap to try next, which is also the widest that can be picked. */
@@ -27,9 +36,11 @@ export class Records {
   }
 
   keep(gap: number, b: Blueprint): void {
+    // Another tab may have crossed something since.
+    this.load();
     const before = this.at(gap);
     if (before && weightOf(before) <= weightOf(b)) return;
-    this.best[gap] = b;
+    this.best[gap] = structuredClone(b);
     try {
       localStorage.setItem(KEY, JSON.stringify(this.best));
     } catch {

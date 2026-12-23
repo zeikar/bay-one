@@ -8,12 +8,14 @@ import type { Kind } from './parts';
 import { AIR_TEMP, battery, CELL, gears, HOLDING, motor, parts, WHEEL_RADIUS } from './parts';
 import type { Feed, Network, Position } from './power';
 import { supply, trace } from './power';
-import { bench, crate, crates, farEdge, farSide, gaps, garage, groundAt, HALF_WIDTH, profile, ramp, shelf, trees, trunk } from './yard';
+import { bench, crate, crates, farEdge, farSide, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, trees, trunk } from './yard';
 
 /** Loads the physics engine. Await once before the first World. */
 export const loadPhysics = (): Promise<void> => RAPIER.init();
 
 export const DT = 1 / 240;
+/** How many steps apart the parts are looked at for having crossed the gap. */
+const LOOK = 8;
 export const GRAVITY = 9.81;
 /** The middle of the floor of cell [0, 0, 0]. */
 export const ORIGIN: Vec = [-3.4, 0, 0];
@@ -126,10 +128,11 @@ export class World {
   /** Volts across each motor, or null while nothing is joined to it. */
   private readonly volts: (number | null)[];
   private traced = '';
-  /** Where each battery was along the road, whether one went over the gap, and for how long all has been across. */
+  /** Where each part was along the road, which came over the gap, and for how long all have been across. */
   private readonly along: number[];
-  private over = false;
+  private readonly passed = new Set<number>();
   private across = 0;
+  private steps = 0;
 
   constructor(private readonly blueprint: Blueprint, private readonly gap = gaps[0]!) {
     const all = blueprint.parts;
@@ -241,7 +244,7 @@ export class World {
     wall(0.1, (right - left) / 2, back - 0.1, (right + left) / 2);
     // The post beside the door.
     wall(0.13, 0.55, 0, left + 0.55);
-    for (const { size: [w, h, d], at } of [...Object.values(bench), ...shelf]) world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(...at).setFriction(0.5));
+    for (const { size: [w, h, d], at } of [...Object.values(bench), ...shelf, post]) world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(...at).setFriction(0.5));
     for (const tree of trees) {
       const [top, bottom] = [trunk.height * tree.size, -trunk.depth];
       world.createCollider(RAPIER.ColliderDesc.cylinder((top - bottom) / 2, trunk.radius * tree.size).setTranslation(tree.x, groundAt(tree.x) + (top + bottom) / 2, tree.z).setFriction(0.5));
@@ -272,7 +275,8 @@ export class World {
     this.blueprint.cables.forEach((_, i) => {
       if (!this.unplugged.has(i) && this.cableSpan(i) > this.cableLength[i]!) this.unplugged.add(i);
     });
-    this.lookAcross();
+    // Asking after every part is slow, and none gets far in so few steps.
+    if (this.steps++ % LOOK === 0) this.lookAcross();
     // A machine stops falling all at once, or it would end up in pieces.
     for (const whole of [...this.wholes, ...this.crates.map((o) => [o])]) {
       if (!whole[0]!.isEnabled() || whole.some((o) => o.worldCom().y >= LOST)) continue;
@@ -281,24 +285,19 @@ export class World {
     }
   }
 
-  /** Going round and up the hill to come back down on the far side is no crossing, so a battery has to go over the gap. */
+  /** Whoever goes round on the ground gets to the far side too, so every part has to pass its edge above the road. */
   private lookAcross(): void {
     if (this.crossed) return;
     const edge = farEdge(this.gap);
-    const { z, width, height } = ramp;
-    this.blueprint.parts.forEach((p, i) => {
-      if (p.kind !== 'battery') return;
-      const at = this.middle(i);
-      if (at[1] < height) this.over = false;
-      else if (this.along[i]! < edge && at[0] >= edge && Math.abs(at[2] - z) < width / 2) this.over = true;
-      this.along[i] = at[0];
-    });
-    if (!this.over) return;
-    const all = this.blueprint.parts.every((_, i) => {
+    let all = this.blueprint.parts.some((p) => p.kind === 'battery');
+    this.blueprint.parts.forEach((_, i) => {
       const [x, y] = this.middle(i);
-      return x > edge && y > height;
+      if (x < edge) this.passed.delete(i);
+      else if (this.along[i]! < edge && y > ramp.height) this.passed.add(i);
+      this.along[i] = x;
+      all &&= this.passed.has(i) && y > ramp.height;
     });
-    this.across = all ? this.across + DT : 0;
+    this.across = all ? this.across + LOOK * DT : 0;
     this.crossed = this.across >= 1;
   }
 
