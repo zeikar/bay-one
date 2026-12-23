@@ -134,7 +134,8 @@ export class World {
     this.addGround();
 
     const lowest = Math.min(...all.flatMap((p) => cellsOf(p).map((c) => c[1])));
-    this.lowered = all.length > 0 ? lowest * CELL : 0;
+    // Shapes are a little smaller than their cells, and a heavy machine dropped even that far may hop.
+    this.lowered = all.length > 0 ? lowest * CELL + GAP : 0;
 
     // Whatever is held fast is one body, however many parts it has.
     const joined = contacts(all);

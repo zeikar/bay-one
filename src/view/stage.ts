@@ -173,7 +173,8 @@ export class Stage {
   }
 
   /** Leaves a part and its cables out of the picture while it is being moved. Null puts everything back. */
-  lift(part: number | null): void {
+  lift(part: number | null, rest: readonly Placed[]): void {
+    this.stand.visible = standFree(filled(rest));
     this.bricks.forEach(({ root }, i) => (root.visible = i !== part));
     for (const { cable, ends } of this.cables) cable.root.visible = ends.every((e) => e.part !== part);
   }

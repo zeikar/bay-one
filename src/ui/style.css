@@ -522,6 +522,14 @@ button {
     bottom: calc(100% + 0.5rem);
   }
 
+  .details {
+    gap: 0.3rem;
+  }
+
+  .details .plain {
+    padding-inline: 0.45rem;
+  }
+
   /* Beside the gauges, and under the button. */
   .news {
     inset: auto 1.25rem 10rem 17rem;

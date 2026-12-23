@@ -27,7 +27,8 @@ function chassis(tip: (at: Vec, side: Vec) => Placed[]): Blueprint {
   return { v: 3, parts, cables };
 }
 
-const wheel = (at: Vec, side: Vec): Placed[] => [{ kind: 'wheel', at, turn: up(side) }];
+// The way round the bench would put it, which is the same on either side.
+const wheel = (at: Vec): Placed[] => [{ kind: 'wheel', at, turn: up(RIGHT) }];
 export const car = chassis(wheel);
 
 /** The same, on legs: three blocks across each shaft. Diagonal pairs start a quarter turn apart. */

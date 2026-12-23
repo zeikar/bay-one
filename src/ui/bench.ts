@@ -119,7 +119,7 @@ export class Bench {
     const name = hand === 'cable' ? text.cable : text.part[hand];
     const b = el('button', { type: 'button', className: `item ${hand}`, title: hand === 'cable' ? text.cableFrom : text.about[hand] }, picture, el('span', {}, name));
     b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => this.take(this.hand === hand ? null : hand));
+    b.addEventListener('click', () => this.take(this.hand === hand && this.moving === null ? null : hand));
     if (hand !== 'cable') b.addEventListener('pointerdown', (e) => this.dragOff(e, hand));
     this.shelf.set(hand, b);
     return b;
@@ -259,11 +259,11 @@ export class Bench {
   /** Takes the picked part in hand, with its cables and settings. */
   private move(): void {
     const i = this.selected;
-    if (i === null || this.hand) return;
+    if (i === null) return;
     this.take(this.blueprint.parts[i]!.kind);
     this.moving = i;
     this.shelf.get(this.hand!)!.setAttribute('aria-pressed', 'false');
-    this.stage.lift(i);
+    this.stage.lift(i, this.rest);
     this.options.replaceChildren(this.button(text.leaveIt, () => this.take(null)));
     this.point(null);
   }
@@ -283,8 +283,9 @@ export class Bench {
   }
 
   private putBack(): void {
-    if (this.moving !== null) this.stage.lift(null);
+    if (this.moving === null) return;
     this.moving = null;
+    this.stage.lift(null, this.rest);
   }
 
   private introduce(kind: Kind): string {
@@ -418,6 +419,7 @@ export class Bench {
     if (this.moving !== null) this.take(null);
     this.blueprint = b;
     this.cableFrom = null;
+    this.spot = null;
     this.stage.hold(null);
     this.onChange(b);
     this.select(null);
@@ -477,7 +479,7 @@ export class Bench {
     }
     nodes.push(this.button(text.turn, () => this.adjust('way')));
     if (slides(p.kind)) nodes.push(this.button(text.slide, () => this.adjust('slide')));
-    if (!this.hand) nodes.push(this.button(text.move, () => this.move()));
+    nodes.push(this.button(text.move, () => this.move()));
     nodes.push(this.button(text.takeOff, () => this.takeOff()));
     return nodes;
   }
