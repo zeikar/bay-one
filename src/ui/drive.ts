@@ -66,8 +66,10 @@ export class Drive {
     return (p.stays ? this.left.get(pair) : this.held.get(pair)?.at(-1)) ?? 0;
   };
 
-  prepare(b: Blueprint): void {
+  /** `high` is for a run with something high up to look at. */
+  prepare(b: Blueprint, high: boolean): void {
     this.blueprint = b;
+    this.root.classList.toggle('high', high);
     this.watched = null;
     this.held.clear();
     this.left.clear();
@@ -118,13 +120,14 @@ export class Drive {
     return this.told.has(about);
   }
 
-  /** Says each thing once, and keeps the newest two in view. */
+  /** Says each thing once, and keeps the newest two in view, but only one that is good: together they cover the machine. */
   tell(about: string, words: string, good = false): void {
     if (this.told.has(about)) return;
     this.told.add(about);
     if ([...this.news.children].some((n) => n.textContent === words)) return;
     // It made it after all.
     if (about === 'gap') [...this.news.children].find((n) => n.textContent === text.slipped)?.remove();
+    if (good) this.news.querySelector('.good')?.remove();
     this.news.append(el('p', { className: good ? 'good' : '' }, words));
     while (this.news.children.length > 2) this.news.firstChild!.remove();
   }

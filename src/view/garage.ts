@@ -56,13 +56,13 @@ export class Garage {
     this.addLamp(-3);
   }
 
-  /** Hides what the camera would otherwise be looking at the back of, or through at a machine that went out. */
+  /** Hides what the camera would otherwise be looking at the back of, or through at a machine that went out. `high` is for a look at something above the door. */
   showFrom(camera: THREE.Vector3, target: THREE.Vector3, high: boolean): void {
     this.behind.visible = camera.z > BACK_Z;
     this.side.visible = camera.x > BACK_X - 0.2;
-    this.roof.visible = camera.y < HEIGHT - 0.2;
+    this.roof.visible = camera.y < HEIGHT - 0.2 && !high;
     // It hangs right over the machine.
-    this.lamp.visible = camera.y < 3;
+    this.lamp.visible = camera.y < 3 && !high;
     // From in its corner or beyond, the sheet fills the picture.
     this.sheet.visible = this.behind.visible && (camera.z > BACK_Z + 2.1 || camera.x > BACK_X + 2.8);
     this.post.visible = target.x < 0 || camera.z > BACK_Z + 1.1;

@@ -142,7 +142,7 @@ export class Bench {
   }
 
   /** Turns the panel, and the yard, to one of the places. */
-  private face(place: Place): void {
+  face(place: Place): void {
     this.place = place;
     for (const [o, { root, tab }] of Object.entries(this.cards)) {
       root.hidden = o !== place;

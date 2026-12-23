@@ -19,7 +19,7 @@ The first version was a buggy on a hill, and its rules only knew buggies. A work
 
 There is nothing to finish, but there is always a next thing to try. The road out of the garage has a gap in it, and each time a machine gets across, the gap is 40 cm wider the next time. Or a bell hangs over that road, and each time something strikes it, it hangs 80 cm higher the next time. The garage keeps the lightest machine for each width and each height. It never says what to build, nothing is locked behind it, and it can be ignored. The hill, the crates and the shelf are there because machines need something to do.
 
-**A place earns its spot only if two machines that look nothing alike can do it.** Speed, length and motors in line each get further over the gap in their own way. An arm that lifts reaches the bell, and so does a long tail that flies over when the wheels are thrown back. From its second height on, the bell hangs above anything that can be built in the bay, so something has to move. No clock, no stars, no order, no score but the one number a player can see and change.
+**A place earns its spot only if two machines that look nothing alike can do it.** Speed, length and motors in line each get further over the gap in their own way. An arm that lifts reaches the bell, and so does a long tail that flies over when the wheels are thrown back. From its second height on, the bell hangs above anything that can be built in the bay, so something has to lift, swing or tip. No clock, no stars, no order, no score but the one number a player can see and change.
 
 ## Parts
 

@@ -29,6 +29,8 @@ interface Socket {
 const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 const vector = (v: Vec): THREE.Vector3 => new THREE.Vector3(...v);
 
+/** How far above the floor the camera looks. */
+const MIDDLE = 0.62;
 /** Metres from the machine that the camera may go, but for a bell that hangs too high for that. */
 const FARTHEST = 14;
 /** Where the camera goes to look out of the door: behind the machine, a little to its right. */
@@ -61,7 +63,9 @@ export class Stage {
   private high = false;
   private away = 0;
   /** How far round the camera goes meanwhile. */
-  private swing = { theta: 0, phi: 0, back: 1, up: 0 };
+  private swing = { theta: 0, phi: 0, back: 1 };
+  /** Whether the window was taller than wide. */
+  private upright = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -93,7 +97,7 @@ export class Stage {
     this.controls.minDistance = 1.6;
     this.controls.maxDistance = FARTHEST;
     this.controls.maxPolarAngle = 1.5;
-    this.controls.target.set(ORIGIN[0], 0.62, ORIGIN[2]);
+    this.controls.target.set(ORIGIN[0], MIDDLE, ORIGIN[2]);
     this.goHome();
   }
 
@@ -102,10 +106,10 @@ export class Stage {
     this.followed = null;
     const box = new THREE.Box3().setFromObject(this.machine);
     const [x, size] = box.isEmpty() ? [ORIGIN[0], 0] : [(box.min.x + box.max.x) / 2, Math.max(...box.getSize(new THREE.Vector3()).toArray())];
-    this.controls.target.set(x, 0.62, ORIGIN[2]);
+    this.controls.target.set(x, MIDDLE, ORIGIN[2]);
     // A narrow window or a big machine needs to stand further back.
     const back = Math.max(1, 1.15 / this.camera.aspect) * Math.max(1, size / 2);
-    this.camera.position.set(x + 1.9 * back, 0.62 + 2.55 * back, 2.45 * back);
+    this.camera.position.set(x + 1.9 * back, MIDDLE + 2.55 * back, 2.45 * back);
   }
 
   /** Back to the bay, seen from where the player last looked at it. */
@@ -301,6 +305,12 @@ export class Stage {
     const now = vector(world.middle(main));
     // A machine that throws itself about must not take the bell out of the picture.
     if (world.rim !== null) now.y = groundAt(now.x);
+    // Far enough to have the bell in the picture above the machine, and up enough to have both between the
+    // gauges and the levers, which leave a narrow screen less room.
+    const upright = this.camera.aspect < 1;
+    const [far, up] = upright ? [3.3, 0.15] : [2.5, 0.11];
+    const high = world.rim === null ? 0 : far * (world.rim + 0.9);
+    this.controls.maxDistance = Math.max(FARTHEST, high * 1.2);
     if (this.followed) {
       const step = now.clone().sub(this.followed).multiplyScalar(1 - Math.exp(-dt * 8));
       this.followed.add(step);
@@ -310,31 +320,35 @@ export class Stage {
       this.left = { at: this.camera.position.clone(), to: this.controls.target.clone(), aspect: this.camera.aspect };
       this.followed = now;
       this.away = 1;
+      this.upright = upright;
       // Behind the machine, so that its left is on the left and the road is ahead.
       const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
-      // Far enough to have the bell in the picture above the machine, and up enough to have both between the
-      // gauges and the levers, which leave a narrow screen less room.
-      const [far, up] = this.camera.aspect < 1 ? [3.3, 0.15] : [2.5, 0.11];
-      const high = world.rim === null ? 0 : far * (world.rim + 0.9);
-      const back = Math.max(high, Math.min(FARTHEST, 1.73 * from.radius));
-      this.controls.maxDistance = Math.max(FARTHEST, high * 1.2);
       this.swing = {
         theta: Math.atan2(Math.sin(BEHIND.theta - from.theta), Math.cos(BEHIND.theta - from.theta)),
         phi: BEHIND.phi - from.phi,
-        back: back / from.radius,
-        up: high && Math.max(0, up * back - this.controls.target.y),
+        back: Math.max(high, Math.min(FARTHEST, 1.73 * from.radius)) / from.radius,
       };
     }
+    // A phone turned round on the way needs its distance anew.
+    if (upright !== this.upright && this.away === 0 && this.controls.getDistance() < high) {
+      this.camera.position.sub(this.controls.target).setLength(high).add(this.controls.target);
+    }
+    if (this.away === 0) this.upright = upright;
     // And steps back a little at first, to see where it is going.
     if (this.away > 0) {
       const step = stillness.matches ? this.away : Math.min(this.away, dt * 1.2);
       this.away -= step;
       const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
       from.radius *= this.swing.back ** step;
-      this.controls.target.y += this.swing.up * step;
       from.theta += this.swing.theta * step;
       from.phi += this.swing.phi * step;
       this.camera.position.setFromSpherical(from.makeSafe()).add(this.controls.target);
+    }
+    if (high) {
+      // Less so from nearby, or the machine would leave the picture at the bottom.
+      const lift = this.followed.y + Math.max(MIDDLE, up * this.controls.getDistance()) - this.controls.target.y;
+      this.controls.target.y += lift * (1 - this.away);
+      this.camera.position.y += lift * (1 - this.away);
     }
   }
 

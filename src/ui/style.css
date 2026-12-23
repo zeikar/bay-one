@@ -453,6 +453,14 @@ button {
   word-break: keep-all;
 }
 
+/* The bell is at the top of the picture, and just when it rings there is news. */
+@media (min-width: 1001px) {
+  .high .news {
+    top: auto;
+    bottom: 10rem;
+  }
+}
+
 .news .good {
   background: var(--yellow);
   font-weight: 600;

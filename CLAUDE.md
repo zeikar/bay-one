@@ -38,7 +38,7 @@ ui → i18n → sim
 
 ## Balance
 
-Numbers in `parts.ts` have to feel right, and to keep machines apart at the gap in the road: which one crosses which width is in `world.test.ts`, and a player's saved crossings (`records.ts`) stop being true when weight, grip or gears change. The same goes for the bell's heights: the grabber rings the first, and nothing that keeps its shape rings the second. `world.test.ts` holds what must stay true: the example machines drive, turn, climb, walk, swing and lift, a motor that can't turn burns out, and one with nothing to turn doesn't.
+Numbers in `parts.ts` have to feel right, and to keep machines apart at the gap in the road: which one crosses which width is in `world.test.ts`, and a player's saved crossings (`records.ts`) stop being true when weight, grip or gears change. The same goes for the bell's heights: the grabber rings the first, and an upright column as tall as the bay doesn't reach the second. `world.test.ts` holds what must stay true: the example machines drive, turn, climb, walk, swing and lift, a motor that can't turn burns out, and one with nothing to turn doesn't.
 
 ## Checking in a browser
 

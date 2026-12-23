@@ -118,7 +118,7 @@ async function open(): Promise<void> {
     canvas.blur();
     // Hidden rather than removed, which would scroll the shelf back to its start.
     bench.root.inert = true;
-    drive.prepare(blueprint);
+    drive.prepare(blueprint, rim !== null);
     ui.append(drive.root);
     stage!.setCovered(0);
   }
@@ -136,8 +136,10 @@ async function open(): Promise<void> {
 
   function goBack(): void {
     if (!world) return;
-    // The panel ends on the one done last.
+    // The panel stays with the place it was at, or getting over the gap would take away a bell that was missed.
+    const { place: picked } = bench;
     for (const [place, size] of next) bench.pick(place, size);
+    bench.face(picked);
     world.free();
     world = null;
     door = 0;

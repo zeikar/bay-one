@@ -210,7 +210,7 @@ describe('the bell', () => {
     ],
   };
 
-  it('takes something that moves from the second height on', () => {
+  it('is out of reach of an upright column from the second height on', () => {
     expect(parseBlueprint(JSON.stringify(tall))).not.toBeNull();
     expect(rings(tall, heights[0]!, () => ahead(tall), 12)).toBe(true);
     expect(rings(tall, heights[1]!, () => ahead(tall), 12)).toBe(false);
