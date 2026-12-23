@@ -25,7 +25,7 @@ npm run build
 
 **Running.** Each lever has two keys, one above the other: the upper one is forwards. The car's left wheels are Q and A, its right wheels E and D. Click a motor to see its numbers. Enter turns the power on, and Enter or Esc brings the machine back.
 
-The machine is kept in the page's address, so copying the link shares it. The browser also remembers the last one you built.
+The machine is kept in the page's address, and Copy link at the bottom shares it. The browser also remembers the last one you built.
 
 ## How it works
 
@@ -33,6 +33,7 @@ The machine is kept in the page's address, so copying the link shares it. The br
 - `src/view/` draws it with Three.js and never changes it.
 - `src/ui/` is the bench where you build and the levers you drive with.
 - `src/examples.ts` holds the machines to take apart.
+- `src/link.ts` turns a machine into the letters in its link, and back.
 - `src/i18n/` holds every word a player reads, one file per language. To add one, copy `en.ts`, translate it and list it in `index.ts`.
 
 ## License

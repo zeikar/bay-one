@@ -73,5 +73,8 @@ export interface Strings {
   forwards: string;
   backwards: string;
   noWebgl: string;
+  copyLink: string;
+  copied: string;
+  notCopied: string;
   badBlueprint: string;
 }

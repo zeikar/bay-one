@@ -76,5 +76,8 @@ export const ko: Strings = {
   forwards: '앞으로',
   backwards: '뒤로',
   noWebgl: '이 브라우저에서는 3D 화면을 볼 수 없어요. 다른 브라우저로 열어주세요.',
+  copyLink: '링크 복사',
+  copied: '이 기계의 링크를 복사했어요. 받은 사람도 뜯어볼 수 있어요.',
+  notCopied: '브라우저가 복사를 막았어요. 이 페이지의 주소가 이 기계의 링크예요.',
   badBlueprint: '이 링크는 예전 Bay One의 것이거나 읽을 수 없어요.',
 };

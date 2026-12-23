@@ -62,7 +62,7 @@ Each step waits until the one before it is fun.
 2. **Machines that hold.** Arms that stay where they are put, a crate to lift and a shelf to put it on.
 3. **A reason to build the next one.** The gap that grows. If it is fun, a second place that asks for a different kind of machine.
 4. **New parts,** as players miss them.
-5. **Swapping machines.** Short links, and other people's machines to take apart.
+5. **Swapping machines.** Other people's machines to take apart.
 
 Something large stands under a sheet in the corner of the garage. It is the last thing anyone will finish building here.
 

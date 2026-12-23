@@ -76,5 +76,8 @@ export const en: Strings = {
   forwards: 'forwards',
   backwards: 'backwards',
   noWebgl: 'This browser can’t show the 3D view. Please try another one.',
+  copyLink: 'Copy link',
+  copied: 'Copied a link to this machine. Whoever opens it can take the machine apart.',
+  notCopied: 'The browser wouldn’t copy it. The page’s address is a link to this machine.',
   badBlueprint: 'The machine in this link is from an older Bay One or couldn’t be read.',
 };

@@ -4,6 +4,7 @@ import '@fontsource/ibm-plex-sans-kr/600.css';
 import './ui/style.css';
 import * as examples from './examples';
 import { language, text } from './i18n';
+import { fromLink, toLink } from './link';
 import { Records } from './records';
 import { parseBlueprint, weightOf } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
@@ -30,13 +31,7 @@ function fromLastTime(): Blueprint | null {
 }
 
 /** The blueprint in the page's address, so a reload keeps the machine and a link shares it. */
-function fromAddress(): Blueprint | null {
-  try {
-    return parseBlueprint(decodeURIComponent(location.hash.slice(1)));
-  } catch {
-    return null; // Not percent-encoding we wrote.
-  }
-}
+const fromAddress = (): Blueprint | null => fromLink(location.hash.slice(1));
 
 function openStage(canvas: HTMLCanvasElement): Stage | null {
   try {
@@ -71,12 +66,11 @@ async function open(): Promise<void> {
   const save = (): void => {
     clearTimeout(saving);
     saving = 0;
-    const json = JSON.stringify(blueprint);
-    history.replaceState(null, '', `#${encodeURIComponent(json)}`);
+    history.replaceState(null, '', `#${toLink(blueprint)}`);
     // Neither an emptied bay nor a look at an example or at what crossed a gap is worth losing the player's own machine for.
     if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint) || records.holds(blueprint)) return;
     try {
-      localStorage.setItem(KEY, json);
+      localStorage.setItem(KEY, JSON.stringify(blueprint));
     } catch {
       // Storage is blocked, so the address is all there is.
     }
@@ -92,9 +86,9 @@ async function open(): Promise<void> {
     clearTimeout(saving);
     saving = setTimeout(save, 200);
     stage.showBuild(b);
-    bench.start.disabled = b.parts.length === 0;
+    bench.start.disabled = bench.link.disabled = b.parts.length === 0;
   }, () => saving && save(), records, (gap) => stage.outside.setGap(gaps[gap]!, records.at(gap) !== null));
-  bench.start.disabled = blueprint.parts.length === 0;
+  bench.start.disabled = bench.link.disabled = blueprint.parts.length === 0;
   ui.append(bench.root);
   if (linked && !fromAddress()) bench.say(text.badBlueprint);
 
@@ -143,6 +137,12 @@ async function open(): Promise<void> {
     stage!.goHome();
   }
 
+  bench.link.addEventListener('click', () => {
+    save();
+    // Not there without https, and it can be refused.
+    const copied = navigator.clipboard?.writeText(location.href) ?? Promise.reject(new Error('no clipboard'));
+    copied.then(() => bench.say(text.copied), () => bench.say(text.notCopied));
+  });
   bench.start.addEventListener('click', goOut);
   drive.stop.addEventListener('click', goBack);
   // Looking around ends in a click too, and picks nothing.

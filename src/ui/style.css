@@ -313,12 +313,16 @@ button {
 
 .board footer {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 1.2rem;
   background: var(--ink);
   color: var(--paper);
   font-size: 0.8125rem;
   padding: 0 1.4rem max(0px, env(safe-area-inset-bottom));
+}
+
+.board footer p {
+  margin-right: auto;
 }
 
 .board footer a {
@@ -330,6 +334,11 @@ button {
   border: 0;
   padding: 0.45rem 0;
   text-decoration: underline;
+}
+
+.board footer button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .board footer :focus-visible {

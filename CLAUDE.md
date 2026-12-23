@@ -32,7 +32,7 @@ ui → i18n → sim
 - Without power, a motor in the `HOLDING` gear gets a fixed joint beside its own (`hold` in `world.ts`). Braking its speed instead, however hard, lets a loaded arm sink.
 - Rapier keeps old contact points while a wheel rolls on, which pushes it along on level ground, so `step` sets every wheel's shape again to drop them. A little push is left, which `BEARING` and `ROLLING` hold back: with less of either, carts over 550 kg creep. Giving wheels flat sides instead makes machines over about 350 kg hop.
 - Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
-- A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes.
+- A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes. Links are written short (`link.ts`): a new kind or gear goes at the end of its list there, and links that hold JSON still open.
 
 ## Balance
 
@@ -47,6 +47,5 @@ Numbers in `parts.ts` have to feel right, and to keep machines apart at the gap 
 ## Known problems
 
 - The browser remembers one machine, so changing one from someone else's link replaces the player's own (`save` in `main.ts`).
-- A big machine makes a link of 16,000 characters or so, which some chat apps cut.
 - Machines drive through the sheet in the corner of the garage. The bay overlaps it, so a machine built there would burst away from anything solid.
 - When a lever that stays and one that doesn't share a pair of keys, Enter on their pad gets out of step.

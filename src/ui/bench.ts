@@ -31,6 +31,8 @@ function arrow(name: string, path: string): HTMLButtonElement {
 export class Bench {
   readonly root = el('section', { className: 'bench' });
   readonly start = el('button', { className: 'go', type: 'button' }, text.start);
+  /** Copies a link to the machine. */
+  readonly link = el('button', { type: 'button' }, text.copyLink);
   private readonly note = el('p', { className: 'note' });
   private readonly options = el('div', { className: 'details' });
   private readonly undoButton = arrow(text.undo, 'M8 4L3 9l5 5M3 9h10a5 5 0 0 1 0 10H9');
@@ -101,7 +103,7 @@ export class Bench {
       el('div', { className: 'board' },
         el('div', { className: 'above' }, el('div', { className: 'hint' }, this.options, this.note), this.start),
         el('div', { className: 'shelf' }, ...kinds.map((k) => this.item(k)), this.item('cable')),
-        el('footer', {}, el('p', { lang: 'en' }, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab')), ...languages),
+        el('footer', {}, el('p', { lang: 'en' }, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab')), this.link, ...languages),
       ),
     );
     for (const b of [this.narrower, this.wider]) b.addEventListener('mousedown', (e) => e.preventDefault());
