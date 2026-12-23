@@ -29,7 +29,7 @@ ui → i18n → sim
 - `build.ts` decides what holds what and where a part may go. `world.ts` makes one rigid body of everything held fast, and a joint only where a face turns, so big machines stay steady.
 - `power.ts` follows cables from the batteries outwards. A cable has two cores, so one is a whole circuit; a lever passes it on, swaps the cores, or joins the motor's own two, which brakes it.
 - A motor is a velocity motor on Rapier's joint (`push` in `world.ts`), so the solver finds the speed it and its load agree on, and current and heat are read afterwards. Pushing with a torque worked out beforehand overshoots on light loads, and easing it to stop that burns them out.
-- Rapier's round cylinder creeps off by itself on level ground, so every shaft without a motor rubs a little (`BEARING`), and so does the ground under wheels on no shaft (`ROLLING`). Giving wheels flat sides instead makes machines over about 350 kg hop.
+- Rapier keeps old contact points while a wheel rolls on, which pushes it along on level ground, so `step` sets every wheel's shape again to drop them. A little push is left, which `BEARING` and `ROLLING` hold back: with less of either, carts over 550 kg creep. Giving wheels flat sides instead makes machines over about 350 kg hop.
 - Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
 - A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes.
 
@@ -47,6 +47,5 @@ There is no winning, so numbers in `parts.ts` only have to feel right. `world.te
 
 - The browser remembers one machine, so changing one from someone else's link replaces the player's own (`save` in `main.ts`).
 - A big machine makes a link of 16,000 characters or so, which some chat apps cut.
-- Parts that fall off the edge of the yard freeze one by one, so a machine ends up in pieces in the air.
-- A wheel fixed to a body that also has a shaft creeps slowly on level ground (`loose` in `world.ts` leaves such bodies out).
+- Machines drive through the sheet in the corner of the garage. The bay overlaps it, so a machine built there would burst away from anything solid.
 - When a lever that stays and one that doesn't share a pair of keys, Enter on their pad gets out of step.

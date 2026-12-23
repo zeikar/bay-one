@@ -8,7 +8,7 @@ import type { Kind } from './parts';
 import { AIR_TEMP, battery, CELL, gears, motor, parts, WHEEL_RADIUS } from './parts';
 import type { Feed, Network, Position } from './power';
 import { supply, trace } from './power';
-import { crate, crates, garage, HALF_WIDTH, profile, ramp } from './yard';
+import { bench, crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp, trees, trunk } from './yard';
 
 /** Loads the physics engine. Await once before the first World. */
 export const loadPhysics = (): Promise<void> => RAPIER.init();
@@ -29,9 +29,11 @@ const FIRM = 1e5;
 const UNLIMITED = 1e9;
 /** Newton metres that rubbing takes on a shaft no motor turns: at least this, and more for each kilogram of the machine. */
 const BEARING = 0.5;
-const BEARING_PER_KG = 0.01;
-/** And how much rolling slows wheels on no shaft at all, in radians a second, each second. */
-const ROLLING = 1;
+const BEARING_PER_KG = 0.002;
+/** And how much rolling slows a wheel, and what is fixed to it, in radians a second, each second. */
+const ROLLING = 0.5;
+/** Half a wheel's width, but for its rounded edge. */
+const WHEEL_HALF = CELL / 2 - GAP - 0.03;
 /** Seconds a motor with nothing on its shaft takes to get to speed. */
 const SPIN_UP = 0.1;
 
@@ -64,7 +66,7 @@ function inLine(p: { at: Vec; out: Vec }, q: { at: Vec; out: Vec }): boolean {
 function shapeFor(kind: Kind): RAPIER.ColliderDesc {
   if (kind === 'wheel') {
     // Its rim must not touch the block beside it, nor its face the block behind it.
-    return RAPIER.ColliderDesc.roundCylinder(CELL / 2 - GAP - 0.03, WHEEL_RADIUS - GAP - 0.03, 0.03);
+    return RAPIER.ColliderDesc.roundCylinder(WHEEL_HALF, WHEEL_RADIUS - GAP - 0.03, 0.03);
   }
   const { cells } = parts[kind];
   const half = [0, 1, 2].map((i) => {
@@ -107,8 +109,11 @@ export class World {
   private readonly startOf: Pose[];
   private readonly shafts: Shaft[] = [];
   private readonly bodies: RAPIER.RigidBody[];
-  /** Wheels, and what is fixed to them, on no shaft. */
-  private readonly loose: RAPIER.RigidBody[];
+  /** Bodies joined by shafts, however many are in between. */
+  private readonly wholes: RAPIER.RigidBody[][];
+  private readonly tyres: RAPIER.Collider[] = [];
+  /** Every body with a wheel in it. */
+  private readonly rolling: RAPIER.RigidBody[];
   private readonly crates: RAPIER.RigidBody[];
   private readonly cableLength: number[];
   private network: Network = { feeds: [], braked: new Set() };
@@ -150,7 +155,7 @@ export class World {
       }
       const { at, turn } = this.startOf[i]!;
       const middle = add(at, scale(rotate(p.turn, middleOf(p.kind)), CELL));
-      world.createCollider(
+      const collider = world.createCollider(
         shapeFor(p.kind)
           .setTranslation(...middle)
           .setRotation(turn)
@@ -159,6 +164,7 @@ export class World {
           .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply),
         body,
       );
+      if (p.kind === 'wheel') this.tyres.push(collider);
       return body;
     });
     this.bodies = [...bodies.values()];
@@ -183,13 +189,19 @@ export class World {
       const [from, to] = [this.bodyOf[a]!, this.bodyOf[b]!];
       const joint = world.createImpulseJoint(RAPIER.JointData.revolute(anchor, anchor, vec(out)), from, to, true) as RAPIER.RevoluteImpulseJoint;
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased);
-      // Bearings rub a little. Without that, a free wheel creeps off by itself on level ground.
+      // Bearings rub a little. Without that, a heavy cart creeps off by itself on level ground.
       joint.setMotorMaxForce(Math.max(BEARING, BEARING_PER_KG * weight));
       joint.configureMotorVelocity(0, FIRM);
       this.shafts.push({ motors, joint, from, to, axis: out });
     }
-    const onShafts = new Set(this.shafts.flatMap((s) => [s.from.handle, s.to.handle]));
-    this.loose = this.bodies.filter((o) => !onShafts.has(o.handle) && all.some((p, i) => p.kind === 'wheel' && this.bodyOf[i] === o));
+    this.rolling = this.bodies.filter((o) => all.some((p, i) => p.kind === 'wheel' && this.bodyOf[i] === o));
+    this.wholes = this.bodies.map((o) => [o]);
+    for (const { from, to } of this.shafts) {
+      const [one, other] = [from, to].map((o) => this.wholes.find((w) => w.includes(o))!) as [RAPIER.RigidBody[], RAPIER.RigidBody[]];
+      if (one === other) continue;
+      one.push(...other);
+      this.wholes.splice(this.wholes.indexOf(other), 1);
+    }
     const busy = new Set(this.shafts.flatMap((s) => s.motors));
     all.forEach((p, i) => p.kind === 'motor' && !busy.has(i) && !this.locked.has(i) && this.idle.add(i));
 
@@ -214,6 +226,11 @@ export class World {
     wall(0.1, (right - left) / 2, back - 0.1, (right + left) / 2);
     // The post beside the door.
     wall(0.13, 0.55, 0, left + 0.55);
+    for (const { size: [w, h, d], at } of Object.values(bench)) world.createCollider(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(...at).setFriction(0.5));
+    for (const tree of trees) {
+      const [top, bottom] = [trunk.height * tree.size, -trunk.depth];
+      world.createCollider(RAPIER.ColliderDesc.cylinder((top - bottom) / 2, trunk.radius * tree.size).setTranslation(tree.x, groundAt(tree.x) + (top + bottom) / 2, tree.z).setFriction(0.5));
+    }
     const { x, z, length, height, width } = ramp;
     const wedge = [-width / 2, width / 2].flatMap((w) => [x, 0, z + w, x + length, 0, z + w, x + length, height, z + w]);
     const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(wedge));
@@ -225,8 +242,11 @@ export class World {
   step(position: (part: number) => Position): void {
     this.wire(position);
     this.push();
+    // Rapier keeps where a wheel touched while it rolls on by a degree or so, which leaves the ground holding it
+    // up from behind and pushing it along. Setting its shape, though to the same, makes it look again.
+    for (const tyre of this.tyres) tyre.setHalfHeight(WHEEL_HALF);
     this.world.step();
-    for (const body of this.loose) {
+    for (const body of this.rolling) {
       const turning = tuple(body.angvel());
       body.setAngvel(vec(scale(turning, Math.max(0, 1 - (ROLLING * DT) / (Math.hypot(...turning) || 1)))), true);
     }
@@ -235,10 +255,11 @@ export class World {
     this.blueprint.cables.forEach((_, i) => {
       if (!this.unplugged.has(i) && this.cableSpan(i) > this.cableLength[i]!) this.unplugged.add(i);
     });
-    for (const body of [...this.bodies, ...this.crates]) {
-      if (body.translation().y >= LOST || !body.isEnabled()) continue;
-      body.setEnabled(false);
-      this.lost ||= this.bodies.includes(body);
+    // A machine stops falling all at once, or it would end up in pieces.
+    for (const whole of [...this.wholes, ...this.crates.map((o) => [o])]) {
+      if (!whole[0]!.isEnabled() || whole.some((o) => o.worldCom().y >= LOST)) continue;
+      for (const body of whole) body.setEnabled(false);
+      this.lost ||= this.bodies.includes(whole[0]!);
     }
   }
 

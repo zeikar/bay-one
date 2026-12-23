@@ -46,6 +46,29 @@ export function groundAt(x: number): number {
 /** A wedge to jump off, as its low edge, its length, height and width. */
 export const ramp = { x: 7, z: 4.5, length: 2.4, height: 0.7, width: 2 };
 
+/** A box, as its size and its middle. */
+export interface Box {
+  size: Vec;
+  at: Vec;
+}
+
+const benchZ = garage.left + 0.5;
+/** The workbench at the back wall: its top, its cabinet and its leg. */
+export const bench: { top: Box; cabinet: Box; leg: Box } = {
+  top: { size: [1.9, 0.08, 0.7], at: [-1.55, 0.92, benchZ] },
+  cabinet: { size: [0.6, 0.88, 0.6], at: [-0.95, 0.44, benchZ] },
+  leg: { size: [0.08, 0.88, 0.6], at: [-2.42, 0.44, benchZ] },
+};
+
+/** Where each tree stands, and how big it is. Scattered by index, so the yard is the same every time. */
+export const trees = Array.from({ length: 17 }, (_, i) => ({
+  x: 4 + i * 3.7 + ((i * 7) % 5) * 0.4,
+  z: -7 - ((i * 13) % 10) * 0.16,
+  size: 0.7 + ((i * 5) % 7) * 0.12,
+}));
+/** A trunk's radius, how high it goes and how deep it is planted, for a tree of size 1 but for the depth. */
+export const trunk = { radius: 0.09, height: 1.4, depth: 0.3 };
+
 export const crate = { size: 0.5, mass: 5 };
 /** The middles of the crates, stacked for knocking over. */
 export const crates: Vec[] = [3, 2, 1].flatMap((count, row) =>

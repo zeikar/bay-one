@@ -172,6 +172,54 @@ it.each([1, 10])('leaves free wheels where they stand under %i layers of plates'
   run(machine([...load, ...side(1), ...side(-1)]), 20, {}, (w) => expect(Math.abs(w.middle(0)[0] + 3.4)).toBeLessThan(0.1));
 });
 
+it('leaves a wheel on a body that also has a shaft where it stands', () => {
+  // A beam with a wheel fixed on each end, and an axle beyond one of them.
+  const turn = at([1, 0, 0], [0, 0, 1]);
+  const beam: Placed = { kind: 'beam', at: [0, 1, 0], turn: at([0, 0, 1], [0, 1, 0]) };
+  const roller: Placed[] = [beam, ...[3, -3].map((z): Placed => ({ kind: 'wheel', at: [0, 1, z], turn })), { kind: 'axle', at: [0, 1, 4], turn }, { kind: 'block', at: [0, 1, 5], turn: 0 }];
+  run(machine(roller), 30, {}, (w) => expect(Math.abs(w.middle(0)[0] + 3.4)).toBeLessThan(0.05));
+});
+
+it('swings an arm much the same whatever stands beside it', () => {
+  const side = at([1, 0, 0], [0, 0, 1]);
+  const swings = (layers: number): number => {
+    const tower = Array.from({ length: 7 }, (_, y): Placed => ({ kind: 'plate', at: [0, y, 0], turn: 0 }));
+    const load = Array.from({ length: layers }, (_, y) => [-5, 5].map((x): Placed => ({ kind: 'plate', at: [x, y, 0], turn: 0 }))).flat();
+    const w = new World(machine([...tower, { kind: 'axle', at: [0, 5, 2], turn: side }, { kind: 'beam', at: [2, 5, 3], turn: 0 }, ...load]));
+    let [passes, before] = [0, 1];
+    while (w.seconds < 6) {
+      w.step(() => 0);
+      const now = Math.sign(w.middle(8)[0] - w.middle(7)[0]);
+      if (now !== before) passes++;
+      before = now;
+    }
+    w.free();
+    return passes;
+  };
+  expect(swings(0)).toBeGreaterThan(5);
+  expect(Math.abs(swings(7) - swings(0))).toBeLessThanOrEqual(1);
+});
+
+it('stops at the workbench', () => {
+  // The car, facing the back wall in front of the cabinet.
+  const left = (v: Vec): Vec => [v[2], v[1], -v[0]];
+  const facing = car.parts.map((p): Placed => ({ ...p, at: [12 + p.at[2], p.at[1], -p.at[0]], turn: at(left(turns[p.turn]!.x), left(turns[p.turn]!.y)) }));
+  run({ ...car, parts: facing }, 4, { [LEFT]: 1, [RIGHT]: 1 }, (w) => {
+    expect(w.middle(0)[2]).toBeLessThan(-1);
+    expect(w.middle(0)[2]).toBeGreaterThan(-1.8);
+  });
+});
+
+it('falls in one piece', () => {
+  // Off the side of the yard: straight out of the door, a quarter turn, and on.
+  const w = new World(car);
+  while (w.seconds < 40 && !w.lost) w.step((i) => (i === LEFT ? 1 : i === RIGHT ? (w.middle(0)[0] > 2 && Math.abs(heading(w)[2]) < 0.9 ? -1 : 1) : 0));
+  for (const landed = w.seconds + 3; w.seconds < landed; ) w.step(() => 0);
+  const apart = (a: number, b: number): number => Math.hypot(...w.middle(a).map((n, i) => n - w.middle(b)[i]!));
+  for (const wheel of car.parts.flatMap((p, i) => (p.kind === 'wheel' ? [i] : []))) expect(apart(wheel, wheel - 1)).toBeCloseTo(0.2, 1);
+  w.free();
+});
+
 it('says when something fell off the edge', () => {
   run(car, 1, {}, (w) => expect(w.lost).toBe(false));
   // Out of the door, then a quarter turn and off the side.

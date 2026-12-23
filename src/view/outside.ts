@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp } from '../sim/yard';
+import { crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp, trees, trunk } from '../sim/yard';
 import { box, mesh, paint, palette, tube } from './shapes';
 
 const layers: [top: number, bottom: number, color: number][] = [
@@ -75,19 +75,14 @@ export class Outside {
   }
 
   private addTrees(): void {
-    const trunk = paint(0x7a5638);
+    const bark = paint(0x7a5638);
     const leaves = [0x4f8a4a, 0x679b4b, 0x3f7a4c].map((c) => paint(c, 0, 1));
-    const last = profile.at(-1)!.x;
-    for (let i = 0; i * 3.7 + 4 < last; i++) {
-      // Scattered by index, so the yard looks the same every time.
-      const x = 4 + i * 3.7 + ((i * 7) % 5) * 0.4;
-      const z = -7 - ((i * 13) % 10) * 0.16;
-      const size = 0.7 + ((i * 5) % 7) * 0.12;
+    trees.forEach(({ x, z, size }, i) => {
       const y = groundAt(x);
       const leaf = leaves[i % 3]!;
-      this.root.add(tube([x, y - 0.3, z], [x, y + size * 1.4, z], 0.09 * size, trunk));
+      this.root.add(tube([x, y - trunk.depth, z], [x, y + size * trunk.height, z], trunk.radius * size, bark));
       this.root.add(mesh(new THREE.IcosahedronGeometry(size * 0.85, 1), leaf, x, y + size * 1.9, z));
       this.root.add(mesh(new THREE.IcosahedronGeometry(size * 0.55, 1), leaf, x + size * 0.55, y + size * 1.55, z + 0.2));
-    }
+    });
   }
 }

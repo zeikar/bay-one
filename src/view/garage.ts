@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { garage } from '../sim/yard';
+import type { Box } from '../sim/yard';
+import { bench, garage } from '../sim/yard';
 import { box, mesh, paint, palette, tube } from './shapes';
 
 const HEIGHT = 4.6;
@@ -72,9 +73,10 @@ export class Garage {
     const wood = paint(0xb98352);
     const cabinet = paint(palette.deepGreen);
     const z = BACK_Z + 0.5;
-    this.behind.add(box(1.9, 0.08, 0.7, wood, -1.55, 0.92, z));
-    this.behind.add(box(0.6, 0.88, 0.6, cabinet, -0.95, 0.44, z));
-    this.behind.add(box(0.08, 0.88, 0.6, cabinet, -2.42, 0.44, z));
+    const solid = ({ size, at }: Box, material: THREE.Material): void => void this.behind.add(box(...size, material, ...at));
+    solid(bench.top, wood);
+    solid(bench.cabinet, cabinet);
+    solid(bench.leg, cabinet);
     for (const y of [0.2, 0.46, 0.72]) this.behind.add(box(0.26, 0.03, 0.03, paint(palette.steel, 0.6, 0.4), -0.95, y, z + 0.32));
     // Vice.
     this.behind.add(box(0.2, 0.14, 0.16, paint(palette.darkSteel, 0.5, 0.5), -2.1, 1.03, z + 0.1));
