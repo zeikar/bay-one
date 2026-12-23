@@ -2,9 +2,10 @@ import type { Blueprint } from '../sim/blueprint';
 import { keyPairs } from '../sim/blueprint';
 import { AIR_TEMP, motor } from '../sim/parts';
 import type { Position } from '../sim/power';
+import { unfed } from '../sim/power';
 import type { World } from '../sim/world';
 import { text } from '../i18n';
-import { el } from './dom';
+import { el, svg } from './dom';
 
 function gauge(label: string): { root: HTMLElement; set: (share: number, words: string, danger: boolean) => void } {
   const bar = el('span', { className: 'bar' });
@@ -73,20 +74,21 @@ export class Drive {
     this.told.clear();
     this.buttons.clear();
     this.news.replaceChildren();
-    this.reading.textContent = '';
+    this.reading.textContent = b.parts.some((p) => p.kind === 'motor') ? text.watch : '';
     const has = (kind: string): boolean => b.parts.some((p) => p.kind === kind);
     this.gauges.replaceChildren(...(has('battery') ? [this.charge.root] : []), ...(has('motor') ? [this.heat.root] : []), this.reading);
     this.gauges.hidden = !has('battery') && !has('motor');
     const pairs = [...new Set(b.parts.flatMap((p) => (p.kind === 'lever' ? [p.keys ?? 0] : [])))].sort();
     this.pads.replaceChildren(...pairs.map((pair) => this.pad(pair)));
     if (has('motor') && !has('battery')) this.tell('noBattery', text.noBattery);
+    else if (unfed(b).length > 0) this.tell('unfed', text.unfed);
     else if (has('motor') && !has('lever')) this.tell('noLever', text.noLever);
   }
 
   /** The part whose numbers are shown. */
   watch(part: number | null): void {
     this.watched = part !== null && this.blueprint?.parts[part]?.kind === 'motor' ? part : null;
-    this.reading.textContent = '';
+    this.reading.textContent = this.watched === null && this.blueprint?.parts.some((p) => p.kind === 'motor') ? text.watch : '';
   }
 
   show(world: World): void {
@@ -102,7 +104,7 @@ export class Drive {
       this.reading.textContent = text.reading((Math.abs(world.speeds[i]!) * 60) / (2 * Math.PI), Math.abs(world.amps[i]!), world.temps[i]!);
     }
     for (const i of world.burnt) {
-      const why = world.locked.has(i) ? 'locked' : Math.abs(world.speeds[i]!) < 0.5 ? 'stuck' : 'worked';
+      const why = world.locked.has(i) ? 'locked' : Math.abs(world.speeds[i]!) >= 0.5 ? 'worked' : parts[i]!.gear === 'strong' ? 'tooHeavy' : 'stuck';
       if (!this.told.has(`burnt ${i}`)) this.tell(`burnt ${i}`, text.burnt[why]);
     }
     if (world.unplugged.size > 0) this.tell('unplugged', text.unplugged);
@@ -149,7 +151,7 @@ export class Drive {
   private pad(pair: number): HTMLElement {
     const [on, back] = ([1, -1] as const).map((way) => {
       const letter = keyPairs[pair]![way === 1 ? 0 : 1]!;
-      const b = el('button', { type: 'button' }, letter);
+      const b = el('button', { type: 'button' }, svg(20, 12, way === 1 ? '<path d="M10 1l9 10H1z"/>' : '<path d="M10 11L1 1h18z"/>'), letter);
       b.setAttribute('aria-label', `${letter}, ${way === 1 ? text.forwards : text.backwards}`);
       b.addEventListener('pointerdown', (e) => {
         b.setPointerCapture(e.pointerId);

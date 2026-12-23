@@ -25,7 +25,7 @@ npm run build
 
 **Running.** Each lever has two keys, one above the other: the upper one is forwards. The car's left wheels are Q and A, its right wheels E and D. Click a motor to see its numbers. Enter turns the power on, and Enter or Esc brings the machine back.
 
-The machine is kept in the page's address, so copying the link shares it.
+The machine is kept in the page's address, so copying the link shares it. The browser also remembers the last one you built.
 
 ## How it works
 

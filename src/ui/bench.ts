@@ -120,6 +120,8 @@ export class Bench {
     const move = (m: PointerEvent): void => {
       if (m.pointerId !== e.pointerId) return;
       if (!dragging && isTap(start, m)) return;
+      // A finger going sideways scrolls the shelf, and must not empty the hand.
+      if (!dragging && m.pointerType === 'touch' && start.y - m.clientY <= Math.abs(m.clientX - start.x)) return;
       if (!dragging) this.take(kind);
       dragging = true;
       this.point(this.overBoard(m) ? null : this.stage.spotAt(this.blueprint.parts, m.clientX, lifted(m)));
@@ -212,7 +214,7 @@ export class Bench {
       // Kept from raising the power as well.
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (this.hand === 'cable') this.plug(this.selected);
+      if (this.hand === 'cable') this.plug(this.selected ?? this.lastPart);
       else this.putOn();
     }
   }
@@ -326,18 +328,16 @@ export class Bench {
       this.cableFrom = from === null ? part : null;
       this.lastPart = part;
       this.stage.mark(from === null ? [p] : []);
-      return this.say(from === null ? text.cableTo : text.cableFrom);
+      return this.say(from === null ? `${text.part[p.kind]}. ${text.cableTo}` : text.cableFrom);
     }
     const pair: [number, number] = [Math.min(from, part), Math.max(from, part)];
     const { cables } = this.blueprint;
     const rest = cables.filter((c) => c.join() !== pair.join());
     if (rest.length === cables.length && cables.length >= MOST_CABLES) return this.say(text.full);
-    this.set({ ...this.blueprint, cables: rest.length < cables.length ? rest : [...cables, pair] });
-    // Ready for the next one from the same place, since a lever often feeds several motors.
-    this.cableFrom = from;
+    const unplugs = rest.length < cables.length;
+    this.set({ ...this.blueprint, cables: unplugs ? rest : [...cables, pair] });
     this.lastPart = part;
-    this.stage.mark([this.blueprint.parts[from]!]);
-    this.say(text.cableTo);
+    this.say(unplugs ? text.cableOut : text.cableIn);
   }
 
   // The machine as a whole

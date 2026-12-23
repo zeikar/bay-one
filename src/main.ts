@@ -2,7 +2,7 @@ import '@fontsource/do-hyeon';
 import '@fontsource/ibm-plex-sans-kr/400.css';
 import '@fontsource/ibm-plex-sans-kr/600.css';
 import './ui/style.css';
-import { car } from './examples';
+import * as examples from './examples';
 import { language, text } from './i18n';
 import { parseBlueprint } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
@@ -15,6 +15,17 @@ import { Stage } from './view/stage';
 /** The door goes up while the machine is let down from its stand. */
 const DOOR_SECONDS = 0.7;
 const ui = document.querySelector<HTMLElement>('#ui')!;
+
+const KEY = 'bay-one:machine';
+
+/** The machine built last in this browser, for whoever comes back by the plain address. */
+function fromLastTime(): Blueprint | null {
+  try {
+    return parseBlueprint(localStorage.getItem(KEY) ?? '');
+  } catch {
+    return null; // Storage is blocked.
+  }
+}
 
 /** The blueprint in the page's address, so a reload keeps the machine and a link shares it. */
 function fromAddress(): Blueprint | null {
@@ -44,7 +55,8 @@ async function open(): Promise<void> {
     return;
   }
 
-  let blueprint = fromAddress() ?? car;
+  const linked = location.hash.length > 1;
+  let blueprint = fromAddress() ?? fromLastTime() ?? examples.car;
   let world: World | null = null;
   let main = 0;
   let door = 0;
@@ -54,8 +66,18 @@ async function open(): Promise<void> {
   const save = (): void => {
     clearTimeout(saving);
     saving = 0;
-    history.replaceState(null, '', `#${encodeURIComponent(JSON.stringify(blueprint))}`);
+    const json = JSON.stringify(blueprint);
+    history.replaceState(null, '', `#${encodeURIComponent(json)}`);
+    // Neither an emptied bay nor a look at an example is worth losing the player's own machine for.
+    if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint)) return;
+    try {
+      localStorage.setItem(KEY, json);
+    } catch {
+      // Storage is blocked, so the address is all there is.
+    }
   };
+  // Or copying the address would share the car.
+  if (!linked && blueprint !== examples.car) save();
 
   stage.showBuild(blueprint);
   const drive = new Drive();
@@ -69,7 +91,7 @@ async function open(): Promise<void> {
   }, () => saving && save());
   bench.start.disabled = blueprint.parts.length === 0;
   ui.append(bench.root);
-  if (location.hash.length > 1 && !fromAddress()) bench.say(text.badBlueprint);
+  if (linked && !fromAddress()) bench.say(text.badBlueprint);
 
   const cover = new ResizeObserver(() => stage.setCovered(bench.root.inert ? 0 : bench.board.offsetHeight));
   cover.observe(bench.board);

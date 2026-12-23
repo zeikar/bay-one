@@ -45,6 +45,7 @@ There is no winning, so numbers in `parts.ts` only have to feel right. `world.te
 
 ## Known problems
 
+- The browser remembers one machine, so changing one from someone else's link replaces the player's own (`save` in `main.ts`).
 - A big machine makes a link of 16,000 characters or so, which some chat apps cut.
 - Parts that fall off the edge of the yard freeze one by one, so a machine ends up in pieces in the air.
 - A wheel fixed to a body that also has a shaft creeps slowly on level ground (`loose` in `world.ts` leaves such bodies out).

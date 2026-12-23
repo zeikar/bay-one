@@ -104,6 +104,18 @@ it('burns out a motor whose load is fixed to its own casing, and not one with no
   });
 });
 
+it('knows two shafts under one beam hold each other, unless they are in line', () => {
+  const beam: Placed = { kind: 'beam', at: [0, 2, 0], turn: 0 };
+  const pair = (other: Placed): Set<number> => run(machine([base, motor({ at: [-1, 1, 0] }), other, beam]), 0, {}, (w) => w.locked);
+  expect(pair(motor({ at: [1, 1, 0] }))).toEqual(new Set([1, 2]));
+  expect(pair({ kind: 'axle', at: [1, 1, 0], turn: 0 })).toEqual(new Set([1]));
+  // A gate, held from below and from above.
+  const down = at([1, 0, 0], [0, -1, 0]);
+  const post = [1, 2, 3].map((y): Placed => ({ kind: 'block', at: [-2, y, 0], turn: 0 }));
+  const gate = [base, ...post, { kind: 'block', at: [-1, 3, 0], turn: 0 } as Placed, motor(), { kind: 'block', at: [0, 2, 0], turn: 0 } as Placed, { kind: 'axle', at: [0, 3, 0], turn: down } as Placed];
+  run(machine(gate), 0, {}, (w) => expect(w.locked.size).toBe(0));
+});
+
 it('runs the battery down by what the motors draw', () => {
   run(car, 6, { [LEFT]: 1, [RIGHT]: 1 }, (w) => {
     expect(w.charge[1]).toBeLessThan(1);

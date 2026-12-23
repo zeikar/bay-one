@@ -3,7 +3,7 @@ import type { Blueprint } from './blueprint';
 import type { Kind } from './parts';
 import { battery, motor } from './parts';
 import type { Position } from './power';
-import { supply, trace } from './power';
+import { supply, trace, unfed } from './power';
 
 /** Only what is wired to what matters here, not where anything is. */
 function wire(kinds: Kind[], cables: [number, number][], levers: Record<number, Position> = {}): ReturnType<typeof trace> {
@@ -91,4 +91,12 @@ describe('sharing', () => {
     expect(supply(1, [{ sign: 1, backVolts: 30 }])).toBeGreaterThan(supply(1, [still]));
     expect(supply(1, [{ sign: -1, backVolts: -30 }])).toBeCloseTo(supply(1, [{ sign: 1, backVolts: 30 }]), 9);
   });
+});
+
+it('finds the motors no battery reaches, however the levers stand', () => {
+  const missing = (cables: [number, number][]): number[] =>
+    unfed({ v: 3, parts: (['battery', 'lever', 'motor', 'motor'] as Kind[]).map((kind, i) => ({ kind, at: [i * 3, 0, 0], turn: 0 })), cables });
+  expect(missing([[0, 1], [1, 2], [1, 3]])).toEqual([]);
+  expect(missing([[0, 1], [1, 3]])).toEqual([2]);
+  expect(missing([[1, 2], [1, 3]])).toEqual([2, 3]);
 });

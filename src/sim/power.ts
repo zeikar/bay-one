@@ -113,6 +113,13 @@ export function trace(b: Blueprint, cables: readonly (readonly [number, number])
   return { feeds, braked };
 }
 
+/** Motors that no battery reaches, however the levers stand. */
+export function unfed(b: Blueprint): number[] {
+  const { feeds, braked } = trace(b, b.cables, () => 0);
+  const reached = new Set([...braked, ...feeds.flatMap((f) => f.motors.map((m) => m.part))]);
+  return b.parts.flatMap((p, i) => (p.kind === 'motor' && !reached.has(i) ? [i] : []));
+}
+
 export interface Spinning {
   /** Volts the motor makes by turning, seen from its own terminals. */
   backVolts: number;

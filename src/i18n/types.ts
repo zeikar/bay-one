@@ -10,6 +10,8 @@ export interface Strings {
   cable: string;
   cableFrom: string;
   cableTo: string;
+  cableIn: string;
+  cableOut: string;
   notWired: string;
   howTo: string;
   /** With a part in hand. */
@@ -38,13 +40,16 @@ export interface Strings {
   degrees: (t: number) => string;
   /** A motor's numbers while it works. */
   reading: (turnsPerMinute: number, amps: number, temp: number) => string;
-  burnt: Names<'locked' | 'stuck' | 'worked'>;
+  /** Before a motor is picked. */
+  watch: string;
+  burnt: Names<'locked' | 'stuck' | 'tooHeavy' | 'worked'>;
   unplugged: string;
   shorted: string;
   lost: string;
   flat: string;
   noBattery: string;
   noLever: string;
+  unfed: string;
   /** What a screen reader says of the 3D view. */
   stage: string;
   forwards: string;

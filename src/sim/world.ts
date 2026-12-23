@@ -55,6 +55,12 @@ interface Shaft {
 const vec = (v: Vec): { x: number; y: number; z: number } => ({ x: v[0], y: v[1], z: v[2] });
 const tuple = (v: { x: number; y: number; z: number }): Vec => [v.x, v.y, v.z];
 
+/** Whether two shafts, each through a cell and along one axis of the grid, lie on one line. */
+function inLine(p: { at: Vec; out: Vec }, q: { at: Vec; out: Vec }): boolean {
+  const apart = sub(q.at, p.at);
+  return p.out.every((n, i) => n !== 0 ? q.out[i] !== 0 : apart[i] === 0);
+}
+
 function shapeFor(kind: Kind): RAPIER.ColliderDesc {
   if (kind === 'wheel') {
     // Its rim must not touch the block beside it, nor its face the block behind it.
@@ -84,7 +90,7 @@ export class World {
   readonly burnt = new Set<number>();
   /** Turns of a motor's shaft, in radians a second. */
   readonly speeds: number[];
-  /** Motors whose shaft and casing are held together some other way round, so they can't turn. */
+  /** Motors whose shaft and casing are held together somewhere else too, so they can't turn. */
   readonly locked = new Set<number>();
   /** Motors with nothing on their shaft. */
   readonly idle = new Set<number>();
@@ -157,6 +163,7 @@ export class World {
     });
     this.bodies = [...bodies.values()];
 
+    const hinges: { a: number; b: number; at: Vec; out: Vec; motors: number[] }[] = [];
     const weight = all.reduce((sum, p) => sum + parts[p.kind].mass, 0);
     for (const { a, b, cell, out, turners } of joined) {
       if (turners.length === 0) continue;
@@ -165,6 +172,13 @@ export class World {
         for (const i of motors) this.locked.add(i);
         continue;
       }
+      // Two shafts between the same two bodies only turn when they are in line.
+      const hinge = { a: root(a), b: root(b), at: cell, out, motors };
+      for (const other of hinges) {
+        const samePair = (other.a === hinge.a && other.b === hinge.b) || (other.a === hinge.b && other.b === hinge.a);
+        if (samePair && !inLine(hinge, other)) for (const i of [...motors, ...other.motors]) this.locked.add(i);
+      }
+      hinges.push(hinge);
       const anchor = vec(add(sub(cellMiddle(cell), [0, this.lowered, 0]), scale(out, CELL / 2)));
       const [from, to] = [this.bodyOf[a]!, this.bodyOf[b]!];
       const joint = world.createImpulseJoint(RAPIER.JointData.revolute(anchor, anchor, vec(out)), from, to, true) as RAPIER.RevoluteImpulseJoint;
