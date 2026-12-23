@@ -27,6 +27,9 @@ export interface Blueprint {
 
 export const nothing: Blueprint = { v: 3, parts: [], cables: [] };
 
+/** In kilograms. */
+export const weightOf = (b: Blueprint): number => b.parts.reduce((sum, p) => sum + parts[p.kind].mass, 0);
+
 /** Pairs of keys a lever can answer to, one above the other on a keyboard: forwards, backwards. */
 export const keyPairs = ['QA', 'WS', 'ED', 'RF'] as const;
 

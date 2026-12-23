@@ -28,6 +28,15 @@ export const en: Strings = {
   full: 'The bay is full.',
   examplesTitle: 'Take one apart',
   examples: { car: 'Car', grabber: 'Grabber', walker: 'Walker', sweeper: 'Sweeper' },
+  gap: 'Gap in the road',
+  metres: (m) => `${m.toFixed(1)} m`,
+  narrower: 'Narrower gap',
+  wider: 'Wider gap',
+  notCrossed: 'Not crossed yet',
+  crossedBy: (kg) => `Take out: ${kg} kg`,
+  crossed: (m, kg, before, next) => `Over the ${m.toFixed(1)} m gap with ${kg} kg! ${
+    before === null ? '' : kg < before ? `That’s ${before - kg} kg lighter than before.` : `Your lightest is ${before} kg.`
+  }${next === null ? '' : `Next time it’s ${next.toFixed(1)} m.`}`,
   undo: 'Undo',
   redo: 'Redo',
   clear: 'Clear',

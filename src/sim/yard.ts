@@ -43,13 +43,28 @@ export function groundAt(x: number): number {
   return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
 }
 
-/** A wedge to jump off, as its low edge, its length, height and width. */
-export const ramp = { x: 7, z: 4.5, length: 2.4, height: 0.7, width: 2 };
-
 /** A box, as its size and its middle. */
 export interface Box {
   size: Vec;
   at: Vec;
+}
+
+/** Where the road goes up to its gap, as the low edge, the length, height and width of the wedge. */
+export const ramp = { x: 7, z: 0, length: 2.4, height: 0.7, width: 2.8 };
+
+/** How wide the gap in the road can be, in metres. */
+export const gaps = Array.from({ length: 19 }, (_, i) => Math.round(8 + i * 4) / 10);
+
+/** Where the far side of the gap begins. */
+export const farEdge = (gap: number): number => ramp.x + ramp.length + gap;
+
+/** The far side of the gap: the road goes on level, and into the hill. */
+export function farSide(gap: number): Box {
+  const from = farEdge(gap);
+  const i = profile.findIndex((p) => p.y >= ramp.height);
+  const [a, b] = [profile[i - 1]!, profile[i]!];
+  const to = a.x + ((b.x - a.x) * (ramp.height - a.y)) / (b.y - a.y);
+  return { size: [to - from, ramp.height, ramp.width], at: [(from + to) / 2, ramp.height / 2, ramp.z] };
 }
 
 const benchZ = garage.left + 0.5;
@@ -73,10 +88,10 @@ export const crate = { size: 0.5, mass: 5 };
 /** The middles of the crates: a stack for knocking over, and one by itself in front of the shelf. */
 export const crates: Vec[] = [...[3, 2, 1].flatMap((count, row) =>
   Array.from({ length: count }, (_, i): Vec => [9, crate.size * (row + 0.5), -4 + (i - (count - 1) / 2) * (crate.size + 0.02)]),
-), [4.5, crate.size / 2, -2.4]];
+), [4.5, crate.size / 2, -2.8]];
 
 /** Somewhere to put a crate: a board held up at the back, so wheels go under it. */
 export const shelf: Box[] = [
-  { size: [1, 0.08, 1.3], at: [8.1, 0.76, -2.4] },
-  { size: [0.08, 0.72, 1.3], at: [8.56, 0.36, -2.4] },
+  { size: [1, 0.08, 1.3], at: [8.1, 0.76, -2.8] },
+  { size: [0.08, 0.72, 1.3], at: [8.56, 0.36, -2.8] },
 ];

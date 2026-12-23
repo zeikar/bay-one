@@ -24,6 +24,16 @@ export interface Strings {
   full: string;
   examplesTitle: string;
   examples: Names<'car' | 'grabber' | 'walker' | 'sweeper'>;
+  /** The gap in the road, and how wide it is. */
+  gap: string;
+  metres: (m: number) => string;
+  narrower: string;
+  wider: string;
+  notCrossed: string;
+  /** Puts the lightest machine that crossed back in the bay. */
+  crossedBy: (kg: number) => string;
+  /** On crossing: the weight, the lightest before it if any, and the next gap when this one is new. */
+  crossed: (m: number, kg: number, before: number | null, next: number | null) => string;
   undo: string;
   redo: string;
   clear: string;

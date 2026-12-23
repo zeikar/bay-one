@@ -195,12 +195,57 @@ button {
   text-underline-offset: 0.2em;
 }
 
-.edits {
+.corner {
   position: fixed;
   top: max(1.25rem, env(safe-area-inset-top));
   right: 1.25rem;
+  display: grid;
+  justify-items: end;
+  gap: 0.6rem;
+}
+
+.edits {
   display: flex;
   gap: 0.5rem;
+}
+
+.road {
+  background: rgb(243 234 210 / 0.94);
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+  display: grid;
+  justify-items: center;
+}
+
+.road h2 {
+  font-family: 'Do Hyeon', sans-serif;
+  font-weight: 400;
+  font-size: 1.1rem;
+}
+
+.road div {
+  display: flex;
+  align-items: center;
+}
+
+.road b {
+  min-width: 4rem;
+  text-align: center;
+  font-size: 1.15rem;
+}
+
+.road .plain {
+  background: none;
+  padding: 0.3rem 0.5rem;
+}
+
+.road > .plain {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.road p {
+  padding: 0.3rem 0.5rem;
 }
 
 .shelf {
@@ -377,6 +422,11 @@ button {
   word-break: keep-all;
 }
 
+.news .good {
+  background: var(--yellow);
+  font-weight: 600;
+}
+
 .drive > .plain {
   position: fixed;
   top: max(1.25rem, env(safe-area-inset-top));
@@ -476,7 +526,7 @@ button {
     width: 12.5rem;
   }
 
-  .edits,
+  .corner,
   .drive > .plain {
     top: 0.75rem;
     right: 0.75rem;

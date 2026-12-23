@@ -113,12 +113,16 @@ export class Drive {
     if (charges.length > 0 && charge === 0) this.tell('flat', text.flat);
   }
 
+  knows(about: string): boolean {
+    return this.told.has(about);
+  }
+
   /** Says each thing once, and keeps the newest two in view. */
-  private tell(about: string, words: string): void {
+  tell(about: string, words: string): void {
     if (this.told.has(about)) return;
     this.told.add(about);
     if ([...this.news.children].some((n) => n.textContent === words)) return;
-    this.news.append(el('p', {}, words));
+    this.news.append(el('p', { className: about === 'crossed' ? 'good' : '' }, words));
     while (this.news.children.length > 2) this.news.firstChild!.remove();
   }
 

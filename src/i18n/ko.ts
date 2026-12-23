@@ -28,6 +28,15 @@ export const ko: Strings = {
   full: '자리가 꽉 찼어요.',
   examplesTitle: '뜯어보기',
   examples: { car: '자동차', grabber: '집게차', walker: '걷는 기계', sweeper: '휘두르는 기계' },
+  gap: '길에 난 틈',
+  metres: (m) => `${m.toFixed(1)} m`,
+  narrower: '더 좁은 틈',
+  wider: '더 넓은 틈',
+  notCrossed: '아직 못 건넜어요',
+  crossedBy: (kg) => `${kg} kg 기계 꺼내기`,
+  crossed: (m, kg, before, next) => `${m.toFixed(1)} m 틈을 ${kg} kg으로 건넜어요! ${
+    before === null ? '' : kg < before ? `전보다 ${before - kg} kg 가벼워요.` : `제일 가벼운 기록은 ${before} kg이에요.`
+  }${next === null ? '' : `다음 틈은 ${next.toFixed(1)} m예요.`}`,
   undo: '되돌리기',
   redo: '다시 하기',
   clear: '비우기',

@@ -29,11 +29,14 @@ interface Socket {
 const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 const vector = (v: Vec): THREE.Vector3 => new THREE.Vector3(...v);
 
+/** Where the camera goes to look out of the door: behind the machine, a little to its right. */
+const BEHIND = { theta: -Math.PI / 2 + 0.28, phi: 1.3 };
+
 /** Everything drawn. Reads the simulation, never changes it. */
 export class Stage {
   readonly garage = new Garage();
   readonly pictures: Record<Kind, string>;
-  private readonly outside = new Outside();
+  readonly outside = new Outside();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 260);
@@ -51,6 +54,8 @@ export class Stage {
   private covered = 0;
   private followed: THREE.Vector3 | null = null;
   private away = 0;
+  /** How far round the camera goes meanwhile. */
+  private swing = { theta: 0, phi: 0 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -276,12 +281,19 @@ export class Stage {
     } else {
       this.followed = now;
       this.away = 1;
+      // Behind the machine, so that its left is on the left and the road is ahead.
+      const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+      this.swing = { theta: Math.atan2(Math.sin(BEHIND.theta - from.theta), Math.cos(BEHIND.theta - from.theta)), phi: BEHIND.phi - from.phi };
     }
     // And steps back a little at first, to see where it is going.
     if (this.away > 0) {
-      const step = stillness.matches ? this.away : Math.min(this.away, dt * 1.6);
+      const step = stillness.matches ? this.away : Math.min(this.away, dt * 1.2);
       this.away -= step;
-      this.camera.position.sub(this.controls.target).multiplyScalar(1 + step * 0.55).add(this.controls.target);
+      const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+      from.radius *= 1 + step * 0.55;
+      from.theta += this.swing.theta * step;
+      from.phi += this.swing.phi * step;
+      this.camera.position.setFromSpherical(from.makeSafe()).add(this.controls.target);
     }
   }
 

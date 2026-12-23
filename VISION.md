@@ -17,7 +17,9 @@ The first version was a buggy on a hill, and its rules only knew buggies. A work
 3. You turn on the power, and it does what you built, which is not always what you meant.
 4. You see why, bring it back, and change it.
 
-There is nothing to win. The yard has a hill, a ramp, a stack of crates and a shelf, because machines need something to do.
+There is nothing to finish, but there is always a next thing to try. The road out of the garage has a gap in it, and each time a machine gets across, the gap is 40 cm wider the next time. The garage keeps the lightest machine that crossed each width. It never says what to build, nothing is locked behind it, and it can be ignored. The hill, the crates and the shelf are there because machines need something to do.
+
+**A place earns its spot only if two machines that look nothing alike can do it.** Speed, length and motors in line each get further over the gap in their own way. No clock, no stars, no order, no score but the one number a player can see and change.
 
 ## Parts
 
@@ -58,8 +60,9 @@ Each step waits until the one before it is fun.
 
 1. **Nothing in the way.** A machine is never lost, it says why it doesn't work, and changing it is as easy as building it.
 2. **Machines that hold.** Arms that stay where they are put, a crate to lift and a shelf to put it on.
-3. **New parts,** as players miss them.
-4. **Swapping machines.** Short links, and other people's machines to take apart.
+3. **A reason to build the next one.** The gap that grows. If it is fun, a second place that asks for a different kind of machine.
+4. **New parts,** as players miss them.
+5. **Swapping machines.** Short links, and other people's machines to take apart.
 
 Something large stands under a sheet in the corner of the garage. It is the last thing anyone will finish building here.
 

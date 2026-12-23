@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp, shelf, trees, trunk } from '../sim/yard';
+import { crate, crates, farSide, gaps, garage, groundAt, HALF_WIDTH, profile, ramp, shelf, trees, trunk } from '../sim/yard';
 import { box, mesh, paint, palette, tube } from './shapes';
 
 const layers: [top: number, bottom: number, color: number][] = [
@@ -21,10 +21,54 @@ function strip(near: number, far: number, lift: number, from = -Infinity): THREE
   return g;
 }
 
+const LETTERS = "88px 'Do Hyeon', sans-serif";
+
+/** A board beside the road with the width of the gap on it. */
+class Sign {
+  readonly root = new THREE.Group();
+  private readonly picture = document.createElement('canvas');
+  private readonly face = new THREE.CanvasTexture(this.picture);
+  private words = '';
+  private crossed = false;
+
+  constructor() {
+    [this.picture.width, this.picture.height] = [256, 128];
+    this.face.colorSpace = THREE.SRGBColorSpace;
+    const [x, z] = [ramp.x + ramp.length - 0.3, ramp.z - ramp.width / 2 - 0.4];
+    const post = paint(palette.deepGreen);
+    this.root.add(box(0.07, 1.7, 0.07, post, x, 0.85, z));
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshBasicMaterial({ map: this.face }));
+    board.rotation.y = -Math.PI / 2;
+    board.position.set(x - 0.05, 1.7, z);
+    // The lettering may come after the first drawing.
+    void document.fonts.load(LETTERS).then(() => this.draw());
+    this.root.add(board, box(0.04, 0.6, 1.15, post, x - 0.02, 1.7, z));
+  }
+
+  show(words: string, crossed: boolean): void {
+    [this.words, this.crossed] = [words, crossed];
+    this.draw();
+  }
+
+  private draw(): void {
+    const c = this.picture.getContext('2d')!;
+    c.fillStyle = this.crossed ? '#f6bd16' : '#f3ead2';
+    c.fillRect(0, 0, 256, 128);
+    c.fillStyle = '#17382a';
+    c.font = LETTERS;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(this.words, 128, 70);
+    this.face.needsUpdate = true;
+  }
+}
+
 /** The yard as a slab of ground with its layers showing at the edges. */
 export class Outside {
   readonly root = new THREE.Group();
   readonly crates: THREE.Group[] = [];
+  private readonly far = box(1, 1, 1, paint(0xb98352, 0, 0.9));
+  private readonly sign = new Sign();
 
   constructor() {
     for (const [top, bottom, color] of layers) {
@@ -41,9 +85,18 @@ export class Outside {
     // The bay's own floor reaches a little past its open side.
     this.root.add(box(-garage.back + 0.6, 0.02, HALF_WIDTH - garage.left - 3.6, paint(palette.concrete), garage.back / 2 + 0.3, 0.004, (HALF_WIDTH + garage.left - 3.6) / 2));
     this.addRamp();
+    this.root.add(this.far, this.sign.root);
+    this.setGap(gaps[0]!, false);
     for (const { size, at } of shelf) this.root.add(box(...size, paint(0xb98352, 0, 0.9), ...at));
     this.addCrates();
     this.addTrees();
+  }
+
+  setGap(gap: number, crossed: boolean): void {
+    const { size, at } = farSide(gap);
+    this.far.scale.set(...size);
+    this.far.position.set(...at);
+    this.sign.show(`${gap.toFixed(1)} m`, crossed);
   }
 
   private addRamp(): void {

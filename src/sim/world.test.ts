@@ -1,4 +1,4 @@
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { car, grabber, sweeper, walker } from '../examples';
 import type { Blueprint, Placed } from './blueprint';
 import type { Vec } from './grid';
@@ -6,7 +6,7 @@ import { spin, turns } from './grid';
 import { battery as cell, gears, motor as spec } from './parts';
 import type { Position } from './power';
 import { loadPhysics, World } from './world';
-import { crates } from './yard';
+import { crates, gaps } from './yard';
 
 beforeAll(loadPhysics);
 
@@ -63,7 +63,7 @@ it('swings an arm without going anywhere', () => {
 
 it('lifts a crate onto the shelf, and holds it on the way with no key down', () => {
   // Outside already, and facing the crate that stands by itself.
-  const w = new World({ ...grabber, parts: grabber.parts.map((p): Placed => ({ ...p, at: [p.at[0] + 24, p.at[1], p.at[2] - 12] })) });
+  const w = new World({ ...grabber, parts: grabber.parts.map((p): Placed => ({ ...p, at: [p.at[0] + 24, p.at[1], p.at[2] - 14] })) });
   const [LEFT, RIGHT, ARM, JAWS] = [3, 4, 5, 6];
   const hold = (seconds: number, levers: Record<number, Position>): void => {
     for (const end = w.seconds + seconds; w.seconds < end; ) w.step((i) => levers[i] ?? 0);
@@ -93,7 +93,7 @@ it('lifts a crate onto the shelf, and holds it on the way with no key down', () 
 });
 
 it.each([['in the bay', 0], ['in the yard', 76]])('stands still with an arm jammed in the holding gear, %s', (_, x) => {
-  const w = new World({ ...grabber, parts: grabber.parts.map((p): Placed => ({ ...p, at: [p.at[0] + x, p.at[1], p.at[2]] })) });
+  const w = new World({ ...grabber, parts: grabber.parts.map((p): Placed => ({ ...p, at: [p.at[0] + x, p.at[1], p.at[2] + (x && 20)] })) });
   const ARM = 5;
   while (w.seconds < 1) w.step((i) => (i === ARM ? -1 : 0));
   while (w.seconds < 1.5) w.step(() => 0);
@@ -101,6 +101,43 @@ it.each([['in the bay', 0], ['in the yard', 76]])('stands still with an arm jamm
   while (w.seconds < 16) w.step(() => 0);
   expect(Math.abs(w.middle(0)[0] - before)).toBeLessThan(0.005);
   w.free();
+});
+
+describe('the gap in the road', () => {
+  const crosses = (b: Blueprint, gap: number, levers: Record<number, Position>): boolean => {
+    const w = new World(b, gap);
+    while (w.seconds < 9 && !w.crossed) w.step((i) => levers[i] ?? 0);
+    const { crossed } = w;
+    w.free();
+    return crossed;
+  };
+  const ahead = Object.fromEntries(car.parts.flatMap((p, i) => (p.kind === 'lever' ? [[i, 1]] : []))) as Record<number, Position>;
+  const fast: Blueprint = { ...car, parts: car.parts.map((p) => (p.kind === 'motor' ? { ...p, gear: 'fast' } : p)) };
+  // Twice the body and a third pair of wheels in front, in the gear the car comes with.
+  const front = car.parts.flatMap((p, i) => (p.at[0] === 2 && (p.kind === 'motor' || p.kind === 'wheel') ? [i] : []));
+  const n = car.parts.length + 1;
+  const long: Blueprint = {
+    ...car,
+    parts: [...car.parts, { kind: 'plate', at: [5, 3, 0], turn: 0 }, ...front.map((i): Placed => ({ ...car.parts[i]!, at: [6, 3, car.parts[i]!.at[2]] }))],
+    cables: [...car.cables, ...car.cables.flatMap(([a, b]): [number, number][] => (front.includes(b) ? [[a, n + front.indexOf(b)]] : []))],
+  };
+
+  it('is crossed by the example car at its narrowest, and no wider', () => {
+    expect(crosses(car, gaps[0]!, ahead)).toBe(true);
+    expect(crosses(car, gaps[1]!, ahead)).toBe(false);
+  });
+
+  it('lets speed or length get further', () => {
+    expect(crosses(fast, 1.6, ahead)).toBe(true);
+    expect(crosses(long, 1.2, ahead)).toBe(true);
+    expect(crosses(fast, 3.6, ahead)).toBe(false);
+  });
+
+  it('counts only a machine that came over it', () => {
+    // Put down on the far side already.
+    const there = { ...car, parts: car.parts.map((p): Placed => ({ ...p, at: [p.at[0] + 80, p.at[1] + 4, p.at[2]] })) };
+    expect(crosses(there, gaps[0]!, {})).toBe(false);
+  });
 });
 
 it('gives the same result every time', () => {

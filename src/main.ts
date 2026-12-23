@@ -4,12 +4,14 @@ import '@fontsource/ibm-plex-sans-kr/600.css';
 import './ui/style.css';
 import * as examples from './examples';
 import { language, text } from './i18n';
-import { parseBlueprint } from './sim/blueprint';
+import { Records } from './records';
+import { parseBlueprint, weightOf } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
 import { DT, loadPhysics, World } from './sim/world';
 import { Bench } from './ui/bench';
 import { el, isTap } from './ui/dom';
 import { Drive } from './ui/drive';
+import { gaps } from './sim/yard';
 import { Stage } from './view/stage';
 
 /** The door goes up while the machine is let down from its stand. */
@@ -63,6 +65,8 @@ async function open(): Promise<void> {
   let owed = 0;
   let lastFocus: Element | null = null;
   let saving = 0;
+  /** The gap for the next time out, once this one is crossed. */
+  let next = 0;
   const save = (): void => {
     clearTimeout(saving);
     saving = 0;
@@ -81,6 +85,7 @@ async function open(): Promise<void> {
 
   stage.showBuild(blueprint);
   const drive = new Drive();
+  const records = new Records();
   const bench = new Bench(blueprint, stage, canvas, (b) => {
     blueprint = b;
     // Not on every change: Safari refuses more than ten a second.
@@ -88,7 +93,7 @@ async function open(): Promise<void> {
     saving = setTimeout(save, 200);
     stage.showBuild(b);
     bench.start.disabled = b.parts.length === 0;
-  }, () => saving && save());
+  }, () => saving && save(), records, (gap) => stage.outside.setGap(gaps[gap]!, records.at(gap) !== null));
   bench.start.disabled = blueprint.parts.length === 0;
   ui.append(bench.root);
   if (linked && !fromAddress()) bench.say(text.badBlueprint);
@@ -100,7 +105,7 @@ async function open(): Promise<void> {
     if (world || blueprint.parts.length === 0) return;
     bench.leave();
     stage!.showBuild(blueprint);
-    world = new World(blueprint);
+    world = new World(blueprint, gaps[bench.gap]);
     // Whatever is steered is what to look at.
     main = Math.max(0, blueprint.parts.findIndex((p) => p.kind === 'lever' || p.kind === 'battery'));
     owed = 0;
@@ -113,8 +118,19 @@ async function open(): Promise<void> {
     stage!.setCovered(0);
   }
 
+  function celebrate(): void {
+    const { gap } = bench;
+    const before = records.at(gap);
+    records.keep(gap, blueprint);
+    // Only the first time over: whoever went back for a lighter machine stays at that gap.
+    next = before || records.next === gap ? gap : records.next;
+    drive.tell('crossed', text.crossed(gaps[gap]!, weightOf(blueprint), before && weightOf(before), next === gap ? null : gaps[next]!));
+    stage!.outside.setGap(gaps[gap]!, true);
+  }
+
   function goBack(): void {
     if (!world) return;
+    if (world.crossed) bench.pickGap(next);
     world.free();
     world = null;
     door = 0;
@@ -162,6 +178,7 @@ async function open(): Promise<void> {
       } else for (owed += dt; owed >= DT; owed -= DT) world.step(drive.position);
       stage!.showRun(blueprint, world, drive.position, main, (1 - door) ** 2, dt);
       drive.show(world);
+      if (world.crossed && !drive.knows('crossed')) celebrate();
     }
     stage!.render(dt);
     requestAnimationFrame(frame);

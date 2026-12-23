@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import type { Blueprint } from './blueprint';
-import { cellsOf } from './blueprint';
+import { cellsOf, weightOf } from './blueprint';
 import { contacts } from './build';
 import type { Quat, Vec } from './grid';
 import { add, dot, quaternionOf, rotate, scale, spin, sub } from './grid';
@@ -8,7 +8,7 @@ import type { Kind } from './parts';
 import { AIR_TEMP, battery, CELL, gears, HOLDING, motor, parts, WHEEL_RADIUS } from './parts';
 import type { Feed, Network, Position } from './power';
 import { supply, trace } from './power';
-import { bench, crate, crates, garage, groundAt, HALF_WIDTH, profile, ramp, shelf, trees, trunk } from './yard';
+import { bench, crate, crates, farEdge, farSide, gaps, garage, groundAt, HALF_WIDTH, profile, ramp, shelf, trees, trunk } from './yard';
 
 /** Loads the physics engine. Await once before the first World. */
 export const loadPhysics = (): Promise<void> => RAPIER.init();
@@ -103,6 +103,8 @@ export class World {
   /** Places in the blueprint's list of cables. */
   readonly unplugged = new Set<number>();
   shorted = false;
+  /** The whole machine got over the gap in the road, and stayed there for a second. */
+  crossed = false;
   /** Something fell off the edge of the yard. */
   lost = false;
   /** How far the whole build was lowered to stand on the floor, in metres. */
@@ -124,8 +126,12 @@ export class World {
   /** Volts across each motor, or null while nothing is joined to it. */
   private readonly volts: (number | null)[];
   private traced = '';
+  /** Where each battery was along the road, whether one went over the gap, and for how long all has been across. */
+  private readonly along: number[];
+  private over = false;
+  private across = 0;
 
-  constructor(private readonly blueprint: Blueprint) {
+  constructor(private readonly blueprint: Blueprint, private readonly gap = gaps[0]!) {
     const all = blueprint.parts;
     this.temps = all.map(() => AIR_TEMP);
     this.charge = all.map(() => 1);
@@ -175,7 +181,7 @@ export class World {
     this.bodies = [...bodies.values()];
 
     const hinges: { a: number; b: number; at: Vec; out: Vec; motors: number[] }[] = [];
-    const weight = all.reduce((sum, p) => sum + parts[p.kind].mass, 0);
+    const weight = weightOf(blueprint);
     for (const { a, b, cell, out, turners } of joined) {
       if (turners.length === 0) continue;
       const motors = turners.filter((i) => all[i]!.kind === 'motor');
@@ -220,6 +226,7 @@ export class World {
       return body;
     });
     this.cableLength = blueprint.cables.map((_, i) => this.cableSpan(i) + SLACK);
+    this.along = all.map((_, i) => this.middle(i)[0]);
   }
 
   private addGround(): void {
@@ -244,6 +251,8 @@ export class World {
     const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(wedge));
     if (!hull) throw new Error('The ramp has no volume');
     world.createCollider(grip(hull));
+    const { size: [w, h, d], at } = farSide(this.gap);
+    world.createCollider(grip(RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(...at)));
   }
 
   /** Advances one DT with the levers as `position` has them, by place in the list of parts. */
@@ -263,12 +272,34 @@ export class World {
     this.blueprint.cables.forEach((_, i) => {
       if (!this.unplugged.has(i) && this.cableSpan(i) > this.cableLength[i]!) this.unplugged.add(i);
     });
+    this.lookAcross();
     // A machine stops falling all at once, or it would end up in pieces.
     for (const whole of [...this.wholes, ...this.crates.map((o) => [o])]) {
       if (!whole[0]!.isEnabled() || whole.some((o) => o.worldCom().y >= LOST)) continue;
       for (const body of whole) body.setEnabled(false);
       this.lost ||= this.bodies.includes(whole[0]!);
     }
+  }
+
+  /** Going round and up the hill to come back down on the far side is no crossing, so a battery has to go over the gap. */
+  private lookAcross(): void {
+    if (this.crossed) return;
+    const edge = farEdge(this.gap);
+    const { z, width, height } = ramp;
+    this.blueprint.parts.forEach((p, i) => {
+      if (p.kind !== 'battery') return;
+      const at = this.middle(i);
+      if (at[1] < height) this.over = false;
+      else if (this.along[i]! < edge && at[0] >= edge && Math.abs(at[2] - z) < width / 2) this.over = true;
+      this.along[i] = at[0];
+    });
+    if (!this.over) return;
+    const all = this.blueprint.parts.every((_, i) => {
+      const [x, y] = this.middle(i);
+      return x > edge && y > height;
+    });
+    this.across = all ? this.across + DT : 0;
+    this.crossed = this.across >= 1;
   }
 
   /** What a motor's shaft gets for each amp, and gives back in volts for each radian a second. */

@@ -1,12 +1,14 @@
 import type { Blueprint, Placed } from '../sim/blueprint';
 import { plug, takeOff } from '../sim/edit';
-import { keyPairs, MOST_CABLES, MOST_PARTS, nothing } from '../sim/blueprint';
+import { keyPairs, MOST_CABLES, MOST_PARTS, nothing, weightOf } from '../sim/blueprint';
 import type { Spot, Way } from '../sim/build';
 import { gripsAt, openFaces, waysFor, waysToPlace } from '../sim/build';
 import type { Gear, Kind } from '../sim/parts';
 import { gears, HOLDING, kinds, parts } from '../sim/parts';
+import { gaps } from '../sim/yard';
 import * as examples from '../examples';
 import { others as otherLanguages, switchTo, text } from '../i18n';
+import type { Records } from '../records';
 import type { Stage } from '../view/stage';
 import { el, isTap, svg } from './dom';
 
@@ -37,6 +39,11 @@ export class Bench {
   private readonly past: Blueprint[] = [];
   /** What was undone, newest last. */
   private readonly future: Blueprint[] = [];
+  private readonly road = el('div', { className: 'road' });
+  private readonly narrower = arrow(text.narrower, 'M15 5l-7 7 7 7');
+  private readonly wider = arrow(text.wider, 'M9 5l7 7-7 7');
+  /** Which of the gaps is in the road. */
+  gap = 0;
   private hand: Hand | null = null;
   /** The part in hand when it comes from the machine, not the shelf. */
   private moving: number | null = null;
@@ -59,6 +66,8 @@ export class Bench {
     private readonly onChange: (b: Blueprint) => void,
     /** Before the page reloads. */
     private readonly onLeave: () => void,
+    private readonly records: Records,
+    private readonly onGap: (gap: number) => void,
   ) {
     this.note.setAttribute('role', 'status');
     const clear = el('button', { className: 'plain', type: 'button' }, text.clear);
@@ -87,16 +96,38 @@ export class Bench {
     });
     this.root.append(
       el('div', { className: 'samples' }, el('h2', {}, text.examplesTitle), ...samples),
-      el('div', { className: 'edits' }, this.undoButton, this.redoButton, clear),
+      el('div', { className: 'corner' }, el('div', { className: 'edits' }, this.undoButton, this.redoButton, clear), this.road),
       el('div', { className: 'board' },
         el('div', { className: 'above' }, el('div', { className: 'hint' }, this.options, this.note), this.start),
         el('div', { className: 'shelf' }, ...kinds.map((k) => this.item(k)), this.item('cable')),
         el('footer', {}, el('p', { lang: 'en' }, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab')), ...languages),
       ),
     );
+    for (const b of [this.narrower, this.wider]) b.addEventListener('mousedown', (e) => e.preventDefault());
+    this.narrower.addEventListener('click', () => this.pickGap(this.gap - 1));
+    this.wider.addEventListener('click', () => this.pickGap(this.gap + 1));
+    this.pickGap(records.next);
     this.listen();
     this.refresh();
     this.select(null);
+  }
+
+  /** Sets how wide the gap in the road is, and shows what crossed it. */
+  pickGap(gap: number): void {
+    this.gap = gap;
+    const best = this.records.at(gap);
+    this.narrower.disabled = gap === 0;
+    this.wider.disabled = gap >= this.records.next;
+    const crossed = best && this.button(text.crossedBy(weightOf(best)), () => {
+      this.set(best);
+      this.stage.goHome();
+    });
+    this.road.replaceChildren(
+      el('h2', {}, text.gap),
+      el('div', {}, this.narrower, el('b', {}, text.metres(gaps[gap]!)), this.wider),
+      crossed ?? el('p', {}, text.notCrossed),
+    );
+    this.onGap(gap);
   }
 
   /** Puts everything down before the machine leaves. */
