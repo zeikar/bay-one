@@ -199,6 +199,8 @@ export class World {
       joint.setMotorMaxForce(Math.max(BEARING, BEARING_PER_KG * weight));
       joint.configureMotorVelocity(0, FIRM);
       this.shafts.push({ motors, joint, from, to, axis: out, at: middle, lock: null });
+      // Locked while it strains against something, it needs more rounds to settle, or it pushes the machine along.
+      if (motors.some((i) => all[i]!.gear === HOLDING)) for (const body of [from, to]) body.setAdditionalSolverIterations(16);
     }
     this.rolling = this.bodies.filter((o) => all.some((p, i) => p.kind === 'wheel' && this.bodyOf[i] === o));
     this.wholes = this.bodies.map((o) => [o]);

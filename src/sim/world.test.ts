@@ -92,6 +92,17 @@ it('lifts a crate onto the shelf, and holds it on the way with no key down', () 
   w.free();
 });
 
+it.each([['in the bay', 0], ['in the yard', 76]])('stands still with an arm jammed in the holding gear, %s', (_, x) => {
+  const w = new World({ ...grabber, parts: grabber.parts.map((p): Placed => ({ ...p, at: [p.at[0] + x, p.at[1], p.at[2]] })) });
+  const ARM = 5;
+  while (w.seconds < 1) w.step((i) => (i === ARM ? -1 : 0));
+  while (w.seconds < 1.5) w.step(() => 0);
+  const [before] = w.middle(0);
+  while (w.seconds < 16) w.step(() => 0);
+  expect(Math.abs(w.middle(0)[0] - before)).toBeLessThan(0.005);
+  w.free();
+});
+
 it('gives the same result every time', () => {
   const end = (): string => run(sweeper, 3, { [LEFT]: 1, [RIGHT]: -1, 15: 1 }, (w) => JSON.stringify(sweeper.parts.map((_, i) => w.poseOf(i))));
   expect(end()).toBe(end());

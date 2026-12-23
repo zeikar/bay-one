@@ -89,10 +89,12 @@ export class Stage {
   /** Back to the bay, seen from the front corner. */
   goHome(): void {
     this.followed = null;
-    this.controls.target.set(ORIGIN[0], 0.62, ORIGIN[2]);
-    // A narrow window needs to stand further back.
-    const back = Math.max(1, 1.15 / this.camera.aspect);
-    this.camera.position.set(ORIGIN[0] + 1.35 * back, 0.62 + 1.3 * back, 3.5 * back);
+    const box = new THREE.Box3().setFromObject(this.machine);
+    const [x, size] = box.isEmpty() ? [ORIGIN[0], 0] : [(box.min.x + box.max.x) / 2, Math.max(...box.getSize(new THREE.Vector3()).toArray())];
+    this.controls.target.set(x, 0.62, ORIGIN[2]);
+    // A narrow window or a big machine needs to stand further back.
+    const back = Math.max(1, 1.15 / this.camera.aspect) * Math.max(1, size / 2);
+    this.camera.position.set(x + 1.35 * back, 0.62 + 1.3 * back, 3.5 * back);
   }
 
   showBuild(b: Blueprint): void {

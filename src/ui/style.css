@@ -497,7 +497,17 @@ button {
   }
 
   .pads {
+    inset-inline: 0.75rem;
     justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .pad {
+    flex: 0 1 4.4rem;
+  }
+
+  .pad button {
+    width: 100%;
   }
 }
 
@@ -546,5 +556,12 @@ button {
 
   .pads {
     justify-content: space-between;
+  }
+}
+
+/* The title gives way, so that the names stay clear of undo. */
+@media (max-height: 500px) and (max-width: 640px) {
+  .samples h2 {
+    display: none;
   }
 }
