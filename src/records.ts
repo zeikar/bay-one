@@ -13,7 +13,12 @@ export class Records {
   private load(): void {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(this.key) ?? '[]');
-      if (Array.isArray(saved)) this.best.forEach((_, i) => (this.best[i] = parseBlueprint(JSON.stringify(saved[i] ?? null))));
+      if (!Array.isArray(saved)) return;
+      this.best.forEach((had, i) => {
+        const now = parseBlueprint(JSON.stringify(saved[i] ?? null));
+        // One that is the same stays, or `holds` would no longer know the one in the bay.
+        if (JSON.stringify(now) !== JSON.stringify(had)) this.best[i] = now;
+      });
     } catch {
       // Storage is blocked or holds nothing we wrote, so what this page knows is all there is.
     }

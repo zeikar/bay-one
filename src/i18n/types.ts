@@ -47,6 +47,8 @@ export interface Strings {
   clear: string;
   start: string;
   stop: string;
+  /** The button that turns it on and off. */
+  sound: string;
   turn: string;
   slide: string;
   move: string;
@@ -78,6 +80,8 @@ export interface Strings {
   /** In the bay the motors are also outlined. */
   unfed: string;
   slipped: string;
+  /** Short of the distance to beat. */
+  flown: (m: number, goal: number) => string;
   /** What a screen reader says of the 3D view. */
   stage: string;
   forwards: string;

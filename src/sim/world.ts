@@ -8,7 +8,7 @@ import type { Kind } from './parts';
 import { AIR_TEMP, battery, CELL, gears, HOLDING, motor, parts, WHEEL_RADIUS } from './parts';
 import type { Feed, Network, Position } from './power';
 import { supply, trace } from './power';
-import { bell, bench, crate, crates, farEdge, farSide, gallows, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, trees, trunk } from './yard';
+import { ball, bell, bench, crate, crates, farEdge, farSide, gallows, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, tee, trees, trunk } from './yard';
 
 /** Loads the physics engine. Await once before the first World. */
 export const loadPhysics = (): Promise<void> => RAPIER.init();
@@ -26,6 +26,10 @@ const ROUND = 0.03 * CELL;
 const SLACK = 0.5;
 /** Metres a second that count as a blow to the bell. Untouched it hangs perfectly still. */
 const STRUCK = 0.05;
+/** Metres a second off its path that count as a touch of the ball. Falling alone it stays on it to a hundredth of that. */
+const TURNED = 1e-3;
+/** The same for a knock. Driving and swinging change nothing's speed so much more from one step to the next. */
+const KNOCKED = 0.2;
 /** Anything this far down fell off the edge. */
 const LOST = -25;
 /** Newton metres for each radian a second: enough to stop anything that a limited force can stop. */
@@ -48,6 +52,20 @@ export interface Pose {
   turn: Quat;
 }
 
+/** Something hit something: what it was, how heavy, and how much its speed changed, in metres a second. */
+export interface Knock {
+  on: 'wheel' | 'part' | 'crate';
+  kg: number;
+  blow: number;
+}
+
+/** Whatever moves about, with how fast it went and how much that changed in the last step. */
+interface Mover extends Omit<Knock, 'blow'> {
+  body: RAPIER.RigidBody;
+  speed: number;
+  change: number;
+}
+
 interface Shaft {
   /** The motors that turn it. Two motors can meet end to end. */
   motors: number[];
@@ -64,6 +82,7 @@ interface Shaft {
 
 const vec = (v: Vec): { x: number; y: number; z: number } => ({ x: v[0], y: v[1], z: v[2] });
 const tuple = (v: { x: number; y: number; z: number }): Vec => [v.x, v.y, v.z];
+const whereIs = (o: RAPIER.RigidBody): Pose => ({ at: tuple(o.translation()), turn: o.rotation() });
 
 /** Whether two shafts, each through a cell and along one axis of the grid, lie on one line. */
 function inLine(p: { at: Vec; out: Vec }, q: { at: Vec; out: Vec }): boolean {
@@ -113,8 +132,20 @@ export class World {
   slipped = false;
   /** The bell moved. Nothing in the yard moves by itself, so the machine struck it, or something the machine threw. */
   rung = false;
-  /** How much the last step changed the bell's speed, in metres a second. A blow does that at once, its own swing hardly. */
+  /**
+   * How much the last step changed the bell's speed, or the ball's, in metres a second. A blow does that at once,
+   * a swing or a fall hardly.
+   */
   blow = 0;
+  /** How far the ball is from where the machine last touched it, in metres along the ground, or null once it has come down. */
+  flight: number | null = null;
+  /** The longest flight that came down on anything but the machine, which may hit the ball again and again. */
+  flown = 0;
+  /** Where the ball was when the machine last touched it, until it comes down, and where the longest flight did. */
+  struckAt: Vec | null = null;
+  landed: Vec | null = null;
+  /** The hardest knock of the last step. */
+  knock: Knock | null = null;
   /** Something fell off the edge of the yard. */
   lost = false;
   /** How far the whole build was lowered to stand on the floor, in metres. */
@@ -131,8 +162,12 @@ export class World {
   /** Every body with a wheel in it. */
   private readonly rolling: RAPIER.RigidBody[];
   private readonly crates: RAPIER.RigidBody[];
+  private readonly movers: Mover[];
   private readonly bell: RAPIER.RigidBody | null;
   private swing = 0;
+  private readonly teed: { ball: RAPIER.RigidBody; tee: RAPIER.RigidBody } | null;
+  /** How fast the ball should fly on. */
+  private path: Vec = [0, 0, 0];
   private readonly cableLength: number[];
   private network: Network = { feeds: [], braked: new Set() };
   /** Volts across each motor, or null while nothing is joined to it. */
@@ -144,8 +179,8 @@ export class World {
   private across = 0;
   private steps = 0;
 
-  /** `rim` is how high the bell hangs, or null for a yard without one. */
-  constructor(private readonly blueprint: Blueprint, private readonly gap = gaps[0]!, readonly rim: number | null = null) {
+  /** `rim` is how high the bell hangs, and `far` how far the ball should fly, or null for a yard without one. */
+  constructor(private readonly blueprint: Blueprint, private readonly gap = gaps[0]!, readonly rim: number | null = null, readonly far: number | null = null) {
     const all = blueprint.parts;
     this.temps = all.map(() => AIR_TEMP);
     this.charge = all.map(() => 1);
@@ -239,7 +274,15 @@ export class World {
       world.createCollider(RAPIER.ColliderDesc.roundCuboid(half, half, half, 0.01).setMass(crate.mass).setFriction(0.6), body);
       return body;
     });
+    this.movers = [
+      ...this.bodies.map((body): Mover => {
+        const its = all.filter((_, i) => this.bodyOf[i] === body);
+        return { body, on: its.every((p) => p.kind === 'wheel') ? 'wheel' : 'part', kg: its.reduce((sum, p) => sum + parts[p.kind].mass, 0), speed: 0, change: 0 };
+      }),
+      ...this.crates.map((body): Mover => ({ body, on: 'crate', kg: crate.mass, speed: 0, change: 0 })),
+    ];
     this.bell = rim === null ? null : this.hangBell(rim);
+    this.teed = far === null ? null : this.teeUp();
     this.cableLength = blueprint.cables.map((_, i) => this.cableSpan(i) + SLACK);
     this.along = all.map((_, i) => this.middle(i)[0]);
   }
@@ -289,7 +332,64 @@ export class World {
 
   /** Where the bell is hung from, and how it swings there. */
   bellAt(): Pose | null {
-    return this.bell && { at: tuple(this.bell.translation()), turn: this.bell.rotation() };
+    return this.bell && whereIs(this.bell);
+  }
+
+  /** The tee is as loose as the ball on it, or it would stop whatever comes for them. */
+  private teeUp(): { ball: RAPIER.RigidBody; tee: RAPIER.RigidBody } {
+    const { world } = this;
+    const put = (shape: RAPIER.ColliderDesc, mass: number, y: number): RAPIER.RigidBody => {
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(ball.x, y, ball.z).setAngularDamping(0.5));
+      world.createCollider(shape.setMass(mass).setFriction(0.5), body);
+      return body;
+    };
+    const { height, radius, mass } = tee;
+    const round = RAPIER.ColliderDesc.ball(ball.radius).setRestitution(ball.bounce).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
+    return { tee: put(RAPIER.ColliderDesc.cylinder(height / 2, radius), mass, height / 2), ball: put(round, ball.mass, height + ball.radius) };
+  }
+
+  ballAt(): Pose | null {
+    return this.teed && whereIs(this.teed.ball);
+  }
+
+  teeAt(): Pose | null {
+    return this.teed && whereIs(this.teed.tee);
+  }
+
+  /** The ball flew as far as it should. */
+  get beaten(): boolean {
+    return this.far !== null && this.flown >= this.far;
+  }
+
+  /** Follows the ball from the machine's last touch to the first of anything else, or, off the edge, to as low as the ground is. */
+  private follow({ ball: body, tee }: { ball: RAPIER.RigidBody; tee: RAPIER.RigidBody }): void {
+    const [now, at] = [tuple(body.linvel()), tuple(body.translation())];
+    // Rapier pairs up what is only near, and forgets how hard the ground pushed as soon as the ball is off it.
+    // But whatever touched the ball did turn it off its path.
+    this.blow = Math.hypot(...sub(now, add(this.path, [0, -GRAVITY * DT, 0])));
+    let [struck, held] = [false, false];
+    const shape = body.collider(0);
+    this.world.contactPairsWith(shape, (other) => {
+      const { handle } = other.parent() ?? {};
+      const mine = this.bodies.some((o) => o.handle === handle);
+      if (!mine && handle !== tee.handle) return;
+      this.world.contactPair(shape, other, (touch) => {
+        for (let i = 0; i < touch.numContacts(); i++) {
+          if (touch.contactImpulse(i) <= 0) continue;
+          struck ||= mine;
+          held ||= !mine;
+        }
+      });
+    });
+    if (struck) this.struckAt = at;
+    this.flight = this.struckAt && Math.hypot(at[0] - this.struckAt[0], at[2] - this.struckAt[2]);
+    const down = (this.blow > TURNED && !held) || at[1] - ball.radius < groundAt(at[0]);
+    if (this.flight !== null && down && !struck) {
+      if (this.flight > this.flown) [this.flown, this.landed] = [this.flight, at];
+      this.struckAt = this.flight = null;
+    }
+    this.path = scale(now, 1 - ball.drag * Math.hypot(...now) * DT);
+    body.setLinvel(vec(this.path), false);
   }
 
   /** Advances one DT with the levers as `position` has them, by place in the list of parts. */
@@ -315,13 +415,28 @@ export class World {
       this.swing = speed;
       this.rung ||= speed > STRUCK;
     }
+    if (this.teed) this.follow(this.teed);
+    this.listen();
     // Asking after every part is slow, and none gets far in so few steps.
     if (this.steps++ % LOOK === 0) this.lookAcross();
     // A machine stops falling all at once, or it would end up in pieces.
-    for (const whole of [...this.wholes, ...this.crates.map((o) => [o])]) {
+    for (const whole of [...this.wholes, ...[...this.crates, ...Object.values(this.teed ?? {})].map((o) => [o])]) {
       if (!whole[0]!.isEnabled() || whole.some((o) => o.worldCom().y >= LOST)) continue;
       for (const body of whole) body.setEnabled(false);
       this.lost ||= this.bodies.includes(whole[0]!);
+    }
+  }
+
+  /** A motor pushes on for many steps and a knock doesn't, so it shows in how much more a speed changed than the step before. */
+  private listen(): void {
+    this.knock = null;
+    for (const m of this.movers) {
+      const speed = Math.hypot(...tuple(m.body.linvel()));
+      const change = Math.abs(speed - m.speed);
+      const blow = change - m.change;
+      m.speed = speed;
+      m.change = change;
+      if (blow > KNOCKED && (!this.knock || blow * m.kg > this.knock.blow * this.knock.kg)) this.knock = { on: m.on, kg: m.kg, blow };
     }
   }
 
@@ -480,8 +595,7 @@ export class World {
   }
 
   crateAt(i: number): Pose {
-    const body = this.crates[i]!;
-    return { at: tuple(body.translation()), turn: body.rotation() };
+    return whereIs(this.crates[i]!);
   }
 
   /** Rapier's memory lives outside the garbage collector. */

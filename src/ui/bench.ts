@@ -38,6 +38,7 @@ export class Bench {
   readonly start = el('button', { className: 'go', type: 'button' }, text.start);
   /** Copies a link to the machine. */
   readonly link = el('button', { type: 'button' }, text.copyLink);
+  readonly foot = el('footer', {}, el('p', { lang: 'en' }, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab')), this.link);
   private readonly note = el('p', { className: 'note' });
   private readonly options = el('div', { className: 'details' });
   private readonly undoButton = arrow(text.undo, 'M8 4L3 9l5 5M3 9h10a5 5 0 0 1 0 10H9');
@@ -49,7 +50,7 @@ export class Bench {
   private readonly road = el('div', { className: 'road' });
   private readonly cards = {} as Record<Place, { root: HTMLElement; tab: HTMLButtonElement; less: HTMLButtonElement; more: HTMLButtonElement; words: HTMLElement }>;
   /** Which of its sizes is picked for each place. */
-  readonly size: Record<Place, number> = { gap: 0, bell: 0 };
+  readonly size: Record<Place, number> = { gap: 0, bell: 0, ball: 0 };
   /** The place outside that is being tried. */
   place: Place = 'gap';
   private hand: Hand | null = null;
@@ -104,13 +105,14 @@ export class Bench {
       });
       return b;
     });
+    this.foot.append(...languages);
     this.root.append(
       el('div', { className: 'samples' }, el('h2', {}, text.examplesTitle), ...samples),
       el('div', { className: 'corner' }, el('div', { className: 'edits' }, this.undoButton, this.redoButton, clear), this.road),
       el('div', { className: 'board' },
         el('div', { className: 'above' }, el('div', { className: 'hint' }, this.options, this.note), this.start),
         el('div', { className: 'shelf' }, ...kinds.map((k) => this.item(k)), this.item('cable')),
-        el('footer', {}, el('p', { lang: 'en' }, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab')), this.link, ...languages),
+        this.foot,
       ),
     );
     this.buildRoad();
@@ -119,7 +121,7 @@ export class Bench {
     this.select(null);
   }
 
-  /** One place at a time, for want of room. The bell only hangs there when it is picked, or it would be in the way of what goes over the gap. */
+  /** One place at a time, for want of room. The bell and the ball are only there when they are picked, or they would be in the way of what goes over the gap. */
   private buildRoad(): void {
     const all = Object.keys(places) as Place[];
     const tabs = el('div', { className: 'choice' });

@@ -1,14 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { car, grabber, sweeper, walker } from '../examples';
+import { fromLink } from '../link';
 import type { Blueprint, Placed } from './blueprint';
-import { parseBlueprint } from './blueprint';
+import { parseBlueprint, weightOf } from './blueprint';
 import { waysToPlace } from './build';
 import type { Vec } from './grid';
 import { spin, turns } from './grid';
 import { battery as cell, gears, motor as spec } from './parts';
 import type { Position } from './power';
 import { loadPhysics, World } from './world';
-import { crates, gaps, heights } from './yard';
+import { ball, crates, distances, gaps, groundAt, HALF_WIDTH, heights } from './yard';
 
 beforeAll(loadPhysics);
 
@@ -103,6 +104,25 @@ it.each([['in the bay', 0], ['in the yard', 76]])('stands still with an arm jamm
   while (w.seconds < 16) w.step(() => 0);
   expect(Math.abs(w.middle(0)[0] - before)).toBeLessThan(0.005);
   w.free();
+});
+
+it('says how hard something was hit, and nothing of standing, driving or an arm going round', () => {
+  const hardest = (b: Blueprint, seconds: number, levers: Record<number, Position>): number => {
+    const w = new World(b);
+    let most = 0;
+    while (w.seconds < seconds) {
+      w.step((i) => levers[i] ?? 0);
+      // Starting to turn is a small knock of its own.
+      if (w.knock && w.seconds > 0.1) most = Math.max(most, w.knock.kg * w.knock.blow);
+    }
+    w.free();
+    return most;
+  };
+  expect(hardest(car, 2, {})).toBe(0);
+  expect(hardest(car, 1.5, { [LEFT]: 1, [RIGHT]: 1 })).toBe(0);
+  expect(hardest(sweeper, 3, { 15: 1 })).toBe(0);
+  // Backwards into the wall.
+  expect(hardest(car, 1.5, { [LEFT]: -1, [RIGHT]: -1 })).toBeGreaterThan(100);
 });
 
 describe('the gap in the road', () => {
@@ -251,6 +271,119 @@ describe('the bell', () => {
     };
     // The car passes well below it.
     expect(end(heights.at(-1)!)).toBe(end(null));
+  });
+});
+
+describe('the ball on its tee', () => {
+  /** Runs a machine and lists every flight as it comes down. */
+  const play = (b: Blueprint, levers: (seconds: number) => Record<number, Position>, seconds = 8): { w: World; flights: number[]; from: Vec; to: Vec } => {
+    const w = new World(b, gaps[0], null, distances[0]);
+    const flights: number[] = [];
+    let [from, to, last]: [Vec, Vec, Vec] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    while (w.seconds < seconds) {
+      const [now, flight, flown] = [levers(w.seconds), w.flight, w.flown];
+      w.step((i) => now[i] ?? 0);
+      const { at } = w.ballAt()!;
+      if (flight !== null && w.flight === null) flights.push(Math.hypot(at[0] - last[0], at[2] - last[2]));
+      if (w.flown > flown) [from, to] = [last, at];
+      // Told by its path alone, and not by what is tested here.
+      if (w.blow > 1e-3) last = at;
+    }
+    return { w, flights, from, to };
+  };
+  const ahead: Record<number, Position> = { [LEFT]: 1, [RIGHT]: 1 };
+  const strong: Blueprint = { ...car, parts: car.parts.map((p) => (p.kind === 'motor' ? { ...p, gear: 'strong' } : p)) };
+  const moved = (b: Blueprint, x: number, z: number): Blueprint => ({ ...b, parts: b.parts.map((p): Placed => ({ ...p, at: [p.at[0] + x, p.at[1], p.at[2] + z] })) });
+
+  // A long arm beside the wheels that turns end over end. Its other half balances it, so it gets to full speed.
+  const mill = moved(
+    {
+      ...car,
+      parts: [
+        ...car.parts,
+        { kind: 'lever', at: [-2, 4, 1], turn: 0, keys: 3, stays: true },
+        { kind: 'motor', at: [2, 11, 3], turn: turns.findIndex(({ y }) => y[2] === 1), gear: 'fast', reversed: false },
+        { kind: 'beam', at: [2, 6, 2], turn: turns.findIndex(({ x }) => x[1] === 1) },
+        ...[9, 10, 11].map((y): Placed => ({ kind: 'block', at: [2, y, 2], turn: 0 })),
+        ...[-4, 1, 6].map((x): Placed => ({ kind: 'beam', at: [x, 11, 4], turn: 0 })),
+        ...[9, 10].map((x): Placed => ({ kind: 'block', at: [x, 11, 4], turn: 0 })),
+      ],
+      cables: [...car.cables, [1, 12], [12, 13]],
+    },
+    0,
+    -4,
+  );
+
+  it('stays where it is until the machine touches it', () => {
+    const { w } = play(moved(car, 0, 6), () => ahead, 6);
+    expect(w.middle(0)[0]).toBeGreaterThan(ball.x + 5);
+    expect(Math.hypot(w.ballAt()!.at[0] - ball.x, w.ballAt()!.at[2] - ball.z)).toBeLessThan(0.001);
+    expect([w.flight, w.flown, w.beaten]).toEqual([null, 0, false]);
+    w.free();
+  });
+
+  it('flies the first distance off the example car, or off an arm that turns beside it, but not the third', () => {
+    const rammed = play(car, () => ahead);
+    const swung = play(moved(sweeper, 32, 4), () => ({ 15: -1 }), 3);
+    // From the last touch, not the first.
+    expect(rammed.w.flown).toBeCloseTo(Math.max(...rammed.flights), 5);
+    for (const { w } of [rammed, swung]) {
+      expect(w.beaten).toBe(true);
+      expect(w.flown).toBeLessThan(distances[2]!);
+      w.free();
+    }
+  });
+
+  it('does not fly by being pushed or carried along', () => {
+    const { w } = play(strong, () => ahead);
+    expect(w.ballAt()!.at[0]).toBeGreaterThan(ball.x + 4);
+    expect(w.flown).toBeLessThan(1);
+    w.free();
+  });
+
+  // Found by trying: a ram, a cart that swings its nose round, a club that turns over once, and two fast motors in line on an arm.
+  it.each<[string, number, number, string, [number, Record<number, Position>][]]>([
+    ['a small ram', 54, 3, 'egCAMdgCAOcgBACdfBKKdeBIIdhBYKdiBIIfgBAA.AIABYABoA.3', [[1, { 1: 1 }], [3.6, { 1: -1 }]]],
+    ['a cart turning on the spot', 72, 14, 'feCAMeeCAOheCAPYeBACdeBACieBACWeAAAgdBAAgcBKKgbBIIgfBAAggBYKghBII.AIAAQABABCYB.3', [[1, { 1: 1, 2: 1 }], [2, {}], [2.2, { 1: 1 }], [2.3, { 1: 1, 2: -1 }]]],
+    ['a club, one stroke', 91, 14, 'ieCAMheCAOjeBACoeBACkdBKLkcBIIkfBYLkgBIIqeAAAgeCwPqekHCqfGoKqgoHCqgLAAqgFAAqgEAAqhEAA.AIABgABwAAIBJYB.3', [[1, { 1: 1 }], [4.1, {}], [4.3, { 9: 1 }]]],
+    ['a balanced arm with two motors in line', 128, distances.at(-1)!, 'hdCAMgdCAOgdBACldBACodBAApdBAAqdBAAhcBKKhbBKKhaBIIheBYKhfBYKhgBIIqdAAAfdCwPqdkHCqeGIKqfGIKqgoHCqgLAAqgjHCpgLAArgBAA.AIAB4ABABBQBBYBAwBOACOIC.3', [[1, { 14: 1 }], [5.5, { 1: 1, 14: 1 }], [9.5, { 14: 1 }]]],
+  ])('flies off %s of %i kg over the line at %f m', (_, kg, line, link, keys) => {
+    const b = fromLink(link)!;
+    expect(weightOf(b)).toBe(kg);
+    const { w } = play(b, (t) => keys.filter(([from]) => t >= from).at(-1)?.[1] ?? {}, 14);
+    expect(w.flown).toBeGreaterThan(line);
+    w.free();
+  });
+
+  it('flies as far as the longest of its flights was, off an arm at full speed', () => {
+    expect(parseBlueprint(JSON.stringify(mill))).not.toBeNull();
+    const { w, flights, from, to } = play(mill, (t) => (t < 2.88 ? { 12: 1 } : { ...ahead, 12: 1 }));
+    expect(w.flown).toBeGreaterThan(distances.at(-2)!);
+    expect(w.flown).toBeCloseTo(Math.hypot(to[0] - from[0], to[2] - from[2]), 5);
+    expect(w.flown).toBeCloseTo(Math.max(...flights), 5);
+    expect(w.landed).toEqual(to);
+    w.free();
+  });
+
+  it('flies on over the edge of the yard, down to where the ground would be', () => {
+    const { w, to } = play(moved(mill, 0, -1), (t) => (t < 2.3 ? { 12: 1 } : { ...ahead, 12: 1 }), 6);
+    expect(Math.abs(to[2])).toBeGreaterThan(HALF_WIDTH);
+    expect(to[1] - ball.radius).toBeCloseTo(groundAt(to[0]), 1);
+    expect(w.flown).toBeGreaterThan(HALF_WIDTH);
+    expect(w.lost).toBe(false);
+    w.free();
+  });
+
+  it('leaves the yard as it was when it is not there', () => {
+    const end = (far: number | null): string => {
+      const w = new World(moved(car, 0, 6), gaps[0], null, far);
+      while (w.seconds < 3) w.step((i) => ahead[i] ?? 0);
+      const poses = JSON.stringify(car.parts.map((_, i) => w.poseOf(i)));
+      w.free();
+      return poses;
+    };
+    // The car passes beside it.
+    expect(end(distances[0]!)).toBe(end(null));
   });
 });
 

@@ -358,6 +358,16 @@ button {
   text-decoration: underline;
 }
 
+.board footer .sound {
+  padding: 0.4rem 0.5rem;
+  margin-right: -0.5rem;
+}
+
+.board footer .sound svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
 .board footer button:disabled {
   opacity: 0.55;
   cursor: default;
@@ -466,10 +476,9 @@ button {
   font-weight: 600;
 }
 
-.drive > .plain {
-  position: fixed;
-  top: max(1.25rem, env(safe-area-inset-top));
-  right: 1.25rem;
+.sound[aria-pressed='true'] .off,
+.sound[aria-pressed='false'] .on {
+  display: none;
 }
 
 .pads {
@@ -574,10 +583,15 @@ button {
     width: 12.5rem;
   }
 
-  .corner,
-  .drive > .plain {
+  .corner {
     top: 0.75rem;
     right: 0.75rem;
+  }
+
+  /* The narrowest has no room for more. */
+  .board footer {
+    gap: 0.8rem;
+    padding-inline: 0.75rem;
   }
 
   .edits {
@@ -611,6 +625,11 @@ button {
 
 /* A phone on its side has no room to stack things. */
 @media (max-height: 500px) {
+  .samples,
+  .corner {
+    top: max(0.75rem, env(safe-area-inset-top));
+  }
+
   .samples {
     grid-auto-flow: column;
     align-items: baseline;
@@ -653,11 +672,20 @@ button {
     padding-block: 0.3rem;
   }
 
+  /* The sound beside the way back, for the news is under it. */
+  .drive .corner {
+    grid-auto-flow: column;
+  }
+
+  .drive .sound {
+    order: -1;
+  }
+
   .road {
     padding-block: 0;
   }
 
-  /* The two places one above the other, beside the size, which leaves the height as it was. */
+  /* The places one above the other, beside the size, or the last of them would end up behind the button to go out. */
   .road {
     grid-auto-flow: column;
     align-items: center;
@@ -672,6 +700,14 @@ button {
   .road .choice .plain {
     min-width: 2.2rem;
     padding: 0.05rem 0.45rem;
+  }
+
+  /* It ends before the last of the places, which reaches down beside it. */
+  .note {
+    margin-right: 3.6rem;
+    padding: 0.25rem 0.7rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
   }
 
   /* So that what a part offers ends before the road. */

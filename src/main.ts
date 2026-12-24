@@ -10,17 +10,16 @@ import { parseBlueprint, weightOf } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
 import { DT, loadPhysics, World } from './sim/world';
 import { Bench } from './ui/bench';
-import { Chime } from './ui/chime';
 import { el, isTap } from './ui/dom';
 import { Drive } from './ui/drive';
+import { Sound } from './ui/sound';
 import type { Place } from './sim/yard';
 import { places } from './sim/yard';
+import { SHORT } from './view/outside';
 import { Stage } from './view/stage';
 
 /** The door goes up while the machine is let down from its stand. */
 const DOOR_SECONDS = 0.7;
-/** Metres a second that a blow has to change the bell's speed by to be heard, but for the first. */
-const LOUD = 0.3;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 
 const KEY = 'bay-one:machine';
@@ -59,7 +58,7 @@ async function open(): Promise<void> {
   const linked = location.hash.length > 1;
   let blueprint = fromAddress() ?? fromLastTime() ?? examples.car;
   let world: World | null = null;
-  const chime = new Chime();
+  const sound = new Sound();
   let main = 0;
   let door = 0;
   let owed = 0;
@@ -67,13 +66,15 @@ async function open(): Promise<void> {
   let saving = 0;
   /** Where to go on the next time out, at each place that was done this time. */
   let next: [Place, number][] = [];
-  const records = { gap: new Records('bay-one:gaps', places.gap.length), bell: new Records('bay-one:bells', places.bell.length) };
+  /** The furthest of the distances that the ball flew this time. */
+  let reached = -1;
+  const records = { gap: new Records('bay-one:gaps', places.gap.length), bell: new Records('bay-one:bells', places.bell.length), ball: new Records('bay-one:balls', places.ball.length) };
   const save = (): void => {
     clearTimeout(saving);
     saving = 0;
     history.replaceState(null, '', `#${toLink(blueprint)}`);
     // Neither an emptied bay nor a look at an example or at what did a place is worth losing the player's own machine for.
-    if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint) || records.gap.holds(blueprint) || records.bell.holds(blueprint)) return;
+    if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint) || Object.values(records).some((r) => r.holds(blueprint))) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(blueprint));
     } catch {
@@ -86,6 +87,7 @@ async function open(): Promise<void> {
   stage.showBuild(blueprint);
   const drive = new Drive();
   const bench = new Bench(blueprint, stage, canvas, (b) => {
+    sound.voices?.build(blueprint, b);
     blueprint = b;
     // Not on every change: Safari refuses more than ten a second.
     clearTimeout(saving);
@@ -95,8 +97,10 @@ async function open(): Promise<void> {
   }, () => saving && save(), records, (place, size) => {
     stage.outside.setSize(place, places[place][size]!, records[place].at(size) !== null);
     stage.outside.hangBell(place === 'bell' ? places.bell[size]! : null);
+    stage.outside.teeUp(place === 'ball');
   });
   bench.start.disabled = bench.link.disabled = blueprint.parts.length === 0;
+  bench.foot.append(sound.button);
   ui.append(bench.root);
   if (linked && !fromAddress()) bench.say(text.badBlueprint);
 
@@ -108,9 +112,12 @@ async function open(): Promise<void> {
     bench.leave();
     stage!.showBuild(blueprint);
     const rim = bench.place === 'bell' ? places.bell[bench.size.bell]! : null;
-    world = new World(blueprint, places.gap[bench.size.gap], rim);
-    if (rim !== null) chime.wake();
+    const far = bench.place === 'ball' ? places.ball[bench.size.ball]! : null;
+    world = new World(blueprint, places.gap[bench.size.gap], rim, far);
+    sound.voices?.play('power');
+    sound.voices?.play('door');
     next = [];
+    reached = -1;
     // Whatever is steered is what to look at.
     main = Math.max(0, blueprint.parts.findIndex((p) => p.kind === 'lever' || p.kind === 'battery'));
     owed = 0;
@@ -118,20 +125,39 @@ async function open(): Promise<void> {
     canvas.blur();
     // Hidden rather than removed, which would scroll the shelf back to its start.
     bench.root.inert = true;
-    drive.prepare(blueprint, rim !== null);
+    drive.prepare(blueprint, bench.place !== 'gap');
+    drive.corner.append(sound.button);
     ui.append(drive.root);
     stage!.setCovered(0);
   }
 
-  function celebrate(place: Place): void {
-    const [size, sizes, kept] = [bench.size[place], places[place], records[place]];
+  /** `size` is what the machine did, and `done` how that is told. */
+  function celebrate(place: Place, size = bench.size[place], done = places[place][size]!): void {
+    const [sizes, kept] = [places[place], records[place]];
     const before = kept.at(size);
     kept.keep(size, blueprint);
     // Only the first time: whoever went back for a lighter machine stays at that size.
-    const then = before ? size : kept.next;
+    const then = before ? bench.size[place] : kept.next;
     next.push([place, then]);
-    drive.tell(place, text.places[place].done(sizes[size]!, weightOf(blueprint), before && weightOf(before), then === size ? null : sizes[then]!), true);
-    stage!.outside.setSize(place, sizes[size]!, true);
+    // The bell has rung already.
+    if (place !== 'bell') sound.voices?.play('over');
+    const words = text.places[place].done(done, weightOf(blueprint), before && weightOf(before), then <= size ? null : sizes[then]!);
+    if (place === 'ball') drive.tellFlight(words, true);
+    else drive.tell(place, words, true);
+    stage!.outside.setSize(place, sizes[bench.size[place]]!, true);
+  }
+
+  /** The ball came down further off than before. */
+  function measure(flown: number): void {
+    // Or it would say that the ball flew as far as the line when it was short of it.
+    const metres = Math.floor(flown * 10) / 10;
+    const size = places.ball.filter((d) => d <= flown).length - 1;
+    if (size >= bench.size.ball && size > reached) {
+      reached = size;
+      // It flew over all the nearer ones too.
+      for (let i = 0; i < size; i++) records.ball.keep(i, blueprint);
+      celebrate('ball', size, metres);
+    } else if (reached < 0 && flown > SHORT) drive.tellFlight(text.flown(metres, places.ball[bench.size.ball]!));
   }
 
   function goBack(): void {
@@ -142,7 +168,10 @@ async function open(): Promise<void> {
     bench.face(picked);
     world.free();
     world = null;
+    sound.voices?.still();
+    sound.voices?.play('noPower');
     door = 0;
+    bench.foot.append(sound.button);
     drive.root.remove();
     bench.root.inert = false;
     if (lastFocus instanceof HTMLElement) lastFocus.focus();
@@ -192,12 +221,14 @@ async function open(): Promise<void> {
         stage!.garage.openDoor(door);
       } else {
         for (owed += dt; owed >= DT; owed -= DT) {
-          const silent = !world.rung;
+          const { flown } = world;
           world.step(drive.position);
-          if (world.blow > LOUD || (silent && world.rung)) chime.ring(world.blow);
+          sound.voices?.listen(world);
+          if (world.flown > flown) measure(world.flown);
         }
       }
       stage!.showRun(blueprint, world, drive.position, main, (1 - door) ** 2, dt);
+      sound.voices?.hum(blueprint, world);
       drive.show(world);
       if (world.crossed && !drive.knows('gap')) celebrate('gap');
       if (world.rung && !drive.knows('bell')) celebrate('bell');

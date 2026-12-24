@@ -50,3 +50,11 @@ it('knows its own copy from the machine that was handed in', () => {
   expect(r.holds(b)).toBe(false);
   expect(r.holds(r.at(0)!)).toBe(true);
 });
+
+it('still knows a machine that was taken out after another one is kept', () => {
+  const r = records();
+  r.keep(0, blocks(3));
+  const out = r.at(0)!;
+  r.keep(1, out);
+  expect(r.holds(out)).toBe(true);
+});

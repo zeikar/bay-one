@@ -25,6 +25,7 @@ function gauge(label: string): { root: HTMLElement; set: (share: number, words: 
 export class Drive {
   readonly root = el('section', { className: 'drive' });
   readonly stop = el('button', { className: 'plain', type: 'button' }, text.stop);
+  readonly corner = el('div', { className: 'corner' }, this.stop);
   private readonly pads = el('div', { className: 'pads' });
   private readonly gauges = el('div', { className: 'gauges' });
   private readonly news = el('div', { className: 'news' });
@@ -38,10 +39,11 @@ export class Drive {
   private readonly told = new Set<string>();
   private blueprint: Blueprint | null = null;
   private watched: number | null = null;
+  private flight: HTMLElement | null = null;
 
   constructor() {
     this.news.setAttribute('role', 'status');
-    this.root.append(this.gauges, this.news, this.pads, this.stop);
+    this.root.append(this.gauges, this.news, this.pads, this.corner);
     addEventListener('keydown', (e) => {
       const key = this.keyOf(e.code);
       if (!key || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -66,7 +68,7 @@ export class Drive {
     return (p.stays ? this.left.get(pair) : this.held.get(pair)?.at(-1)) ?? 0;
   };
 
-  /** `high` is for a run with something high up to look at. */
+  /** `high` is for a run with something high up to look at, or something that will fly. */
   prepare(b: Blueprint, high: boolean): void {
     this.blueprint = b;
     this.root.classList.toggle('high', high);
@@ -127,9 +129,21 @@ export class Drive {
     if ([...this.news.children].some((n) => n.textContent === words)) return;
     // It made it after all.
     if (about === 'gap') [...this.news.children].find((n) => n.textContent === text.slipped)?.remove();
+    this.post(words, good);
+  }
+
+  /** How far the ball flew, which can change, so the last one goes. */
+  tellFlight(words: string, good = false): void {
+    this.flight?.remove();
+    this.flight = this.post(words, good);
+  }
+
+  private post(words: string, good: boolean): HTMLElement {
     if (good) this.news.querySelector('.good')?.remove();
-    this.news.append(el('p', { className: good ? 'good' : '' }, words));
+    const p = el('p', { className: good ? 'good' : '' }, words);
+    this.news.append(p);
     while (this.news.children.length > 2) this.news.firstChild!.remove();
+    return p;
   }
 
   private keyOf(code: string): [pair: number, way: 1 | -1] | null {

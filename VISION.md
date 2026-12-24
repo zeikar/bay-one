@@ -17,9 +17,9 @@ The first version was a buggy on a hill, and its rules only knew buggies. A work
 3. You turn on the power, and it does what you built, which is not always what you meant.
 4. You see why, bring it back, and change it.
 
-There is nothing to finish, but there is always a next thing to try. The road out of the garage has a gap in it, and each time a machine gets across, the gap is 40 cm wider the next time. Or a bell hangs over that road, and each time something strikes it, it hangs 80 cm higher the next time. The garage keeps the lightest machine for each width and each height. It never says what to build, nothing is locked behind it, and it can be ignored. The hill, the crates and the shelf are there because machines need something to do.
+There is nothing to finish, but there is always a next thing to try. The road out of the garage has a gap in it, and each time a machine gets across, the gap is 40 cm wider the next time. Or a bell hangs over that road, and each time something strikes it, it hangs 80 cm higher the next time. Or a ball lies on a tee there, and each time it flies over a line, the next line is farther off. The garage keeps the lightest machine for each width, height and distance. It never says what to build, nothing is locked behind it, and it can be ignored. The hill, the crates and the shelf are there because machines need something to do.
 
-**A place earns its spot only if two machines that look nothing alike can do it.** Speed, length and motors in line each get further over the gap in their own way. An arm that lifts reaches the bell, and so does a long tail that flies over when the wheels are thrown back. From its second height on, the bell hangs above anything that can be built in the bay, so something has to lift, swing or tip. No clock, no stars, no order, no score but the one number a player can see and change.
+**A place earns its spot only if two machines that look nothing alike can do it.** Speed, length and motors in line each get further over the gap in their own way. An arm that lifts reaches the bell, and so does a long tail that flies over when the wheels are thrown back. From its second height on, the bell hangs above anything that can be built in the bay, so something has to lift, swing or tip. The ball flies off a bumper, a nose swung round on the spot, or an arm that turns over, and the lightest that reaches a line is another kind of machine at another distance. Only the flight counts, from the machine's last touch to the ball's first touch of anything else, so nobody gets it there by pushing. No clock, no stars, no order, no score but the one number a player can see and change.
 
 ## Parts
 
@@ -41,7 +41,7 @@ Eight and a cable: block, beam, plate, axle, wheel, motor, battery, lever.
 
 | | Simulated | Not simulated |
 |---|---|---|
-| Motion | weight, balance, collisions, tyre grip | bending, air flow |
+| Motion | weight, balance, collisions, tyre grip, the air that slows the ball | bending, air flow round a machine |
 | Drive | force and speed through the gear, rubbing | teeth meshing |
 | Electricity | voltage, current, resistance, charge left, short circuits | magnetic fields, battery chemistry |
 | Heat | one temperature per motor, heating and cooling | heat spreading inside a part |
@@ -60,7 +60,7 @@ Each step waits until the one before it is fun.
 
 1. **Nothing in the way.** A machine is never lost, it says why it doesn't work, and changing it is as easy as building it.
 2. **Machines that hold.** Arms that stay where they are put, a crate to lift and a shelf to put it on.
-3. **A reason to build the next one.** The gap that grows, and the bell that asks for a different kind of machine.
+3. **A reason to build the next one.** The gap that grows, and the bell and the ball that each ask for a different kind of machine.
 4. **New parts,** as players miss them.
 5. **Swapping machines.** Other people's machines to take apart.
 

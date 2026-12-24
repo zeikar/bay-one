@@ -33,6 +33,14 @@ const vector = (v: Vec): THREE.Vector3 => new THREE.Vector3(...v);
 const MIDDLE = 0.62;
 /** Metres from the machine that the camera may go, but for a bell that hangs too high for that. */
 const FARTHEST = 14;
+/** Seconds that the camera stays on where the ball came down. */
+const LINGER = 1.4;
+/** How far from its middle the picture shows a flying ball and the machine, as shares of what there is to the sides, down and up. The levers are at the bottom. */
+const FRAME = { side: 0.78, down: 0.3, up: 0.6 };
+/** Pixels from the left that the ball stays clear of in a wide window, where the batteries and motors are listed. */
+const LISTED = 320;
+/** Metres that the camera may go back for the ball. */
+const RETREAT = 45;
 /** Where the camera goes to look out of the door: behind the machine, a little to its right. */
 const BEHIND = { theta: -Math.PI / 2 + 0.28, phi: 1.3 };
 
@@ -64,6 +72,10 @@ export class Stage {
   private away = 0;
   /** How far round the camera goes meanwhile. */
   private swing = { theta: 0, phi: 0, back: 1 };
+  /** How far the camera moved over to keep a flying ball in the picture, and how fast it does. */
+  private readonly aside = { by: new THREE.Vector3(), speed: new THREE.Vector3() };
+  /** Where the ball is or came down, and for how long that is still worth seeing. */
+  private readonly flown = { at: new THREE.Vector3(), left: 0 };
   /** Whether the window was taller than wide. */
   private upright = false;
 
@@ -122,6 +134,9 @@ export class Stage {
 
   showBuild(b: Blueprint): void {
     this.away = 0;
+    this.flown.left = 0;
+    this.aside.by.set(0, 0, 0);
+    this.aside.speed.set(0, 0, 0);
     for (const o of this.outlines) o.visible = true;
     for (const { copper } of this.bricks) copper?.dispose();
     for (const { cable } of this.cables) cable.dispose();
@@ -282,12 +297,13 @@ export class Stage {
       g.position.set(...at);
       g.quaternion.copy(turn);
     });
-    this.high = world.rim !== null && sink === 0;
+    this.high = (world.rim !== null || world.far !== null) && sink === 0;
     const hung = world.bellAt();
     if (hung) {
       this.outside.bell.position.set(...hung.at);
       this.outside.bell.quaternion.copy(hung.turn);
     }
+    this.outside.showBall(world);
     this.cables.forEach(({ cable }, i) => (cable.root.visible = !world.unplugged.has(i)));
     this.layCables();
     this.stand.visible = this.stand.visible && sink > 0;
@@ -301,6 +317,7 @@ export class Stage {
       });
     }
 
+    this.moveAside(-1);
     // The camera keeps its distance and goes where the machine goes.
     const now = vector(world.middle(main));
     // A machine that throws itself about must not take the bell out of the picture.
@@ -350,6 +367,59 @@ export class Stage {
       this.controls.target.y += lift * (1 - this.away);
       this.camera.position.y += lift * (1 - this.away);
     }
+    this.followBall(world, dt);
+    this.moveAside(1);
+  }
+
+  private moveAside(way: 1 | -1): void {
+    this.camera.position.addScaledVector(this.aside.by, way);
+    this.controls.target.addScaledVector(this.aside.by, way);
+  }
+
+  /**
+   * Turning after the ball would make players sick and lose the machine. So the camera keeps looking the same way and
+   * only moves over, no further than it takes to have both in the picture, and back once the ball has come down.
+   */
+  private followBall(world: World, dt: number): void {
+    const { flown, aside } = this;
+    const ball = world.ballAt();
+    if (!ball || stillness.matches) return;
+    if (world.flight) {
+      flown.at.set(...ball.at);
+      flown.left = LINGER;
+    } else flown.left -= dt;
+    const goal = flown.left > 0 ? this.toSee([this.followed!, flown.at]) : new THREE.Vector3();
+    // As a spring that never swings back, so it neither starts nor stops with a jerk.
+    const firm = flown.left > 0 ? 25 : 3;
+    aside.speed.addScaledVector(goal.sub(aside.by), firm ** 2 * dt).divideScalar((1 + firm * dt) ** 2);
+    aside.by.addScaledVector(aside.speed, dt);
+    const { x, y } = this.camera.position;
+    aside.by.y = Math.max(aside.by.y, groundAt(x + aside.by.x) + 0.3 - y);
+  }
+
+  /** The shortest way for the camera to move, without turning, until all of these are in the picture, the last above all. */
+  private toSee(points: THREE.Vector3[]): THREE.Vector3 {
+    const { camera } = this;
+    const eye = camera.quaternion.clone().invert();
+    const seen = points.map((p) => p.clone().sub(camera.position).applyQuaternion(eye));
+    const slope = Math.tan((camera.fov * Math.PI) / 360);
+    const side = slope * camera.aspect * FRAME.side;
+    const clear = camera.aspect > 1 ? THREE.MathUtils.clamp(1 - (2 * LISTED) / innerWidth, 0.02, FRAME.side) / FRAME.side : 1;
+    const edges = [[0, side * clear, side], [1, slope * FRAME.down, slope * FRAME.up]] as const;
+    // How far back both ends of every pair fit in.
+    let back = 0;
+    for (const [axis, low, high] of edges) {
+      for (const p of seen) for (const q of seen) back = Math.max(back, (p.getComponent(axis) - q.getComponent(axis) + high * p.z + low * q.z) / (low + high));
+    }
+    const move = new THREE.Vector3(0, 0, Math.min(back, RETREAT));
+    for (const [axis, low, high] of edges) {
+      // One after the other, so when there is no room for all, it is the last that gets in.
+      for (const p of seen) {
+        const [at, away] = [p.getComponent(axis), move.z - p.z];
+        move.setComponent(axis, Math.min(at + low * away, Math.max(at - high * away, move.getComponent(axis))));
+      }
+    }
+    return move.applyQuaternion(camera.quaternion);
   }
 
   render(dt: number): void {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Place } from '../sim/yard';
-import { bell, crate, crates, farSide, gallows, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, trees, trunk } from '../sim/yard';
+import { ball, bell, crate, crates, farSide, gallows, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, tee, trees, trunk } from '../sim/yard';
 import type { Vec } from '../sim/grid';
+import type { World } from '../sim/world';
 import { box, mesh, paint, palette, tube } from './shapes';
 
 const layers: [top: number, bottom: number, color: number][] = [
@@ -63,6 +64,88 @@ class Sign {
   }
 }
 
+/** Metres that a flight has to be to be worth a flag and a word. A ball that is pushed along makes many shorter ones. */
+export const SHORT = 0.3;
+
+/** The distance to beat, painted on the ground as a line round where the ball was last touched, and the distance beside it. */
+class Line {
+  readonly root = new THREE.Group();
+  private readonly picture = document.createElement('canvas');
+  private readonly face = new THREE.CanvasTexture(this.picture);
+  private readonly color = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  private readonly ring = new THREE.Mesh(new THREE.BufferGeometry(), this.color);
+  private readonly words = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 12).rotateZ(-Math.PI / 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.face, transparent: true, depthWrite: false }));
+  private size = 0;
+  private middle: Vec = [ball.x, 0, ball.z];
+
+  constructor(private readonly heightAt: (x: number, z: number) => number) {
+    [this.picture.width, this.picture.height] = [256, 128];
+    this.face.colorSpace = THREE.SRGBColorSpace;
+    this.face.anisotropy = 8;
+    void document.fonts.load(LETTERS).then(() => this.letter());
+    // Three.js measures it only once, and it moves up the hill.
+    this.words.frustumCulled = false;
+    this.root.add(this.ring, this.words);
+  }
+
+  show(size: number, done: boolean): void {
+    this.size = size;
+    this.color.color.set(done ? palette.yellow : 0xfffaf0);
+    this.letter();
+    this.lay();
+  }
+
+  /** Moves it to where the ball was touched. */
+  around(at: Vec): void {
+    if (Math.hypot(at[0] - this.middle[0], at[2] - this.middle[2]) < 0.01) return;
+    this.middle = at;
+    this.lay();
+  }
+
+  private lay(): void {
+    const { size, middle: [x, , z] } = this;
+    // Far lines are wider, or they are too thin to see from the tee.
+    const [steps, width] = [Math.max(96, size * 24), 0.08 + size * 0.006];
+    const points = Array.from({ length: steps + 1 }, (_, i): Vec[] => {
+      const a = (i / steps) * 2 * Math.PI;
+      return [size, size + width].map((r) => [x + r * Math.cos(a), 0, z + r * Math.sin(a)]);
+    }).map((pair) => pair.map(([px, , pz]): Vec => [px, this.heightAt(px, pz) + 0.03, pz]));
+    const drawn = ([px, , pz]: Vec): boolean => px > 0 && Math.abs(pz) < HALF_WIDTH;
+    const index = points.slice(1).flatMap((pair, i) => {
+      const four = [...points[i]!, ...pair];
+      // It ends at the door, at the edges, and where the road stands up from the ground.
+      const high = four.map((p) => p[1]);
+      return four.every(drawn) && Math.max(...high) - Math.min(...high) < 0.3 ? [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2] : [];
+    });
+    this.ring.geometry.dispose();
+    this.ring.geometry = new THREE.BufferGeometry().setIndex(index);
+    this.ring.geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(2), 3));
+
+    // Beside the road, stretched along it like any lettering on a road.
+    const long = 2 * Math.max(1, size / 6);
+    const a = Math.min(Math.PI / 3, Math.asin(Math.min(1, 2.6 / size)));
+    const r = size + width + long * 0.6;
+    const [wx, wz] = [x + r * Math.cos(a), z + r * Math.sin(a)];
+    this.words.position.set(wx, 0, wz);
+    this.words.scale.set(long, 1, long);
+    const flat = this.words.geometry.getAttribute('position');
+    for (let i = 0; i < flat.count; i++) flat.setY(i, this.heightAt(wx + flat.getX(i) * long, wz + flat.getZ(i) * long) + 0.04);
+    flat.needsUpdate = true;
+    this.words.visible = drawn([wx, 0, wz]);
+  }
+
+  private letter(): void {
+    const c = this.picture.getContext('2d')!;
+    c.clearRect(0, 0, 256, 128);
+    c.fillStyle = `#${this.color.color.getHexString()}`;
+    c.font = LETTERS;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(`${this.size} m`, 128, 70);
+    this.face.needsUpdate = true;
+  }
+}
+
 /** The yard as a slab of ground with its layers showing at the edges. */
 export class Outside {
   readonly root = new THREE.Group();
@@ -73,6 +156,13 @@ export class Outside {
   readonly bell = new THREE.Group();
   /** The post and the boom, each stretched to its size. */
   private readonly gallows = [0, 1].map(() => box(1, 1, 1, paint(palette.deepGreen)));
+  /** What is only there on a run for the ball. */
+  private readonly field = new THREE.Group();
+  private readonly ball = new THREE.Group();
+  private readonly tee = mesh(new THREE.CylinderGeometry(tee.radius, tee.radius, tee.height, 20), paint(palette.deepGreen));
+  private readonly line = new Line((x, z) => this.heightAt(x, z));
+  /** Stands where the best flight came down. */
+  private readonly flag = new THREE.Group();
 
   constructor() {
     for (const [top, bottom, color] of layers) {
@@ -93,6 +183,8 @@ export class Outside {
     this.root.add(this.bell, this.bellSign.root, ...this.gallows);
     this.addBell();
     this.hangBell(null);
+    this.addBall();
+    this.teeUp(false);
     this.setSize('gap', gaps[0]!, false);
     for (const { size, at } of shelf) this.root.add(box(...size, paint(0xb98352, 0, 0.9), ...at));
     this.addCrates();
@@ -100,6 +192,7 @@ export class Outside {
   }
 
   setSize(place: Place, size: number, done: boolean): void {
+    if (place === 'ball') return this.line.show(size, done);
     (place === 'gap' ? this.sign : this.bellSign).show(`${size.toFixed(1)} m`, done);
     if (place === 'bell') return;
     const far = farSide(size);
@@ -129,6 +222,52 @@ export class Outside {
     this.bell.add(tube([0, -link, 0], [0, -link - height + 0.02, 0], 0.015, iron), mesh(new THREE.SphereGeometry(0.06, 16, 12), iron, 0, -link - height + 0.02, 0));
   }
 
+  /** Puts the ball out, or away. */
+  teeUp(out: boolean): void {
+    this.field.visible = out;
+  }
+
+  /** The ball and what it did so far. */
+  showBall(world: World): void {
+    const [now, under] = [world.ballAt(), world.teeAt()];
+    if (!now || !under) return;
+    for (const [o, { at, turn }] of [[this.ball, now], [this.tee, under]] as const) {
+      o.position.set(...at);
+      o.quaternion.copy(turn);
+    }
+    if (world.struckAt) this.line.around(world.struckAt);
+    this.flag.visible = world.landed !== null && world.flown > SHORT;
+    if (!world.landed) return;
+    const [x, y, z] = world.landed;
+    this.flag.position.set(x, y - ball.radius, z);
+    // To be seen from where it was hit.
+    this.flag.scale.setScalar(Math.max(1, world.flown / 14));
+  }
+
+  /** What is under a point, of what the road is made of. */
+  private heightAt(x: number, z: number): number {
+    if (Math.abs(z - ramp.z) > ramp.width / 2 || x < ramp.x) return groundAt(x);
+    const up = (x - ramp.x) / ramp.length;
+    if (up <= 1) return up * ramp.height;
+    const { position, scale } = this.far;
+    return Math.max(groundAt(x), Math.abs(x - position.x) < scale.x / 2 ? ramp.height : 0);
+  }
+
+  private addBall(): void {
+    // In stripes, so that it shows how it spins.
+    const colors = [0xc23b22, 0xf3ead2].map((c) => paint(c, 0, 0.6));
+    const stripes = 8;
+    for (let i = 0; i < stripes; i++) this.ball.add(mesh(new THREE.SphereGeometry(ball.radius, 8, 24, (i / stripes) * 2 * Math.PI, (2 * Math.PI) / stripes), colors[i % 2]!));
+    for (const y of [-1, 1]) this.ball.add(mesh(new THREE.SphereGeometry(0.1, 16, 8), paint(palette.yellow, 0, 0.6), 0, y * (ball.radius - 0.09), 0));
+    const cloth = new THREE.BufferGeometry();
+    cloth.setAttribute('position', new THREE.Float32BufferAttribute([0, 1.3, 0, 0, 0.9, 0, 0, 1.1, 0.55], 3));
+    const red = new THREE.MeshBasicMaterial({ color: 0xc23b22, side: THREE.DoubleSide });
+    // Its pole goes down far enough to stand beyond the edge of the yard too.
+    this.flag.add(tube([0, -12, 0], [0, 1.3, 0], 0.025, paint(palette.deepGreen)), mesh(cloth, red));
+    this.field.add(this.ball, this.tee, this.line.root, this.flag);
+    this.root.add(this.field);
+  }
+
   private addRamp(): void {
     const { x, z, length, height, width } = ramp;
     const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(length, 0), new THREE.Vector2(length, height)]);
@@ -154,6 +293,11 @@ export class Outside {
   /** Puts everything back that a machine moved. */
   reset(): void {
     this.bell.quaternion.identity();
+    this.ball.position.set(ball.x, tee.height + ball.radius, ball.z);
+    this.tee.position.set(ball.x, tee.height / 2, ball.z);
+    for (const o of [this.ball, this.tee]) o.quaternion.identity();
+    this.line.around([ball.x, 0, ball.z]);
+    this.flag.visible = false;
     this.crates.forEach((g, i) => {
       g.position.set(...crates[i]!);
       g.quaternion.identity();
