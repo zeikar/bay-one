@@ -1,21 +1,22 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Vec } from '../sim/grid';
 import { add, directions, key } from '../sim/grid';
 import type { Placed } from '../sim/blueprint';
-import type { Gear, Kind } from '../sim/parts';
-import { CELL, parts, WHEEL_RADIUS } from '../sim/parts';
+import type { Gear, Kind, Part } from '../sim/parts';
+import { CELL, parts, piston, WHEEL_RADIUS } from '../sim/parts';
 import { mesh, paint, palette } from './shapes';
 
 /** One part as drawn, around its own [0, 0, 0]. */
 export interface Brick {
   root: THREE.Group;
-  /** A motor's copper, which shows its heat. */
+  /** A motor's copper, or a piston's, which shows its heat. */
   copper: THREE.MeshStandardMaterial | null;
   shaft: THREE.Object3D | null;
   /** A lever's stick. */
   stick: THREE.Object3D | null;
+  /** Puts a piston's head so many metres out. */
+  extend: ((metres: number) => void) | null;
 }
 
 const HALF = CELL / 2;
@@ -36,8 +37,8 @@ const paints = {
 
 const tile = (inset = 0.003): THREE.BufferGeometry => new RoundedBoxGeometry(CELL - inset, CELL - inset, CELL - inset, 2, 0.014);
 
-/** One rounded cube per cell, with a bolt hole in every outside face. */
-function cubes(cells: readonly Vec[]): { body: THREE.BufferGeometry; holes: THREE.BufferGeometry } {
+/** One rounded cube per cell, with a bolt hole in every outside face but one that moves out. */
+function cubes({ cells, face }: Part): { body: THREE.BufferGeometry; holes: THREE.BufferGeometry } {
   const taken = new Set(cells.map(key));
   const body: THREE.BufferGeometry[] = [];
   const holes: THREE.BufferGeometry[] = [];
@@ -45,7 +46,7 @@ function cubes(cells: readonly Vec[]): { body: THREE.BufferGeometry; holes: THRE
     const [x, y, z] = cell.map((n) => n * CELL) as [number, number, number];
     body.push(tile().translate(x, y, z));
     for (const out of directions) {
-      if (taken.has(key(add(cell, out)))) continue;
+      if (taken.has(key(add(cell, out))) || face(cell, out) === 'pushing') continue;
       const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...out));
       holes.push(new THREE.CircleGeometry(0.042, 20).applyQuaternion(turn).translate(x + out[0] * HALF, y + out[1] * HALF, z + out[2] * HALF).toNonIndexed());
     }
@@ -96,8 +97,8 @@ function spindle(): THREE.Object3D {
 /** How many arrows a motor wears: the faster its gear, the more. The one that holds has a bar in front of its arrow. */
 const ARROWS: Record<Gear, number> = { fast: 3, middle: 2, strong: 1, holding: 1 };
 
-/** Arrows round the sides of a motor, the way it turns when its lever is pushed forwards. */
-function arrows(gear: Gear, reversed: boolean): THREE.BufferGeometry {
+/** Arrows round the sides of a motor or a piston, the way it goes when its lever is pushed forwards. */
+function arrows(kind: Kind, gear: Gear, reversed: boolean): THREE.BufferGeometry {
   const [tall, thick, step] = [0.068, 0.034, 0.054];
   const shape = (points: [number, number][]): THREE.BufferGeometry => new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))));
   const count = ARROWS[gear];
@@ -109,6 +110,7 @@ function arrows(gear: Gear, reversed: boolean): THREE.BufferGeometry {
   const side = mergeGeometries(flat);
   // Turned over, they point the other way.
   if (reversed) side.rotateZ(Math.PI);
+  if (kind === 'piston') side.rotateZ(Math.PI / 2).translate(0, HALF + 0.024, 0);
   // Below the steel plate, and over the bolt hole, or a single one would be lost behind it.
   side.translate(0, -0.024, HALF + 0.0008);
   return mergeGeometries([0, 1, 2, 3].map((i) => side.clone().rotateY((i * Math.PI) / 2)));
@@ -116,10 +118,9 @@ function arrows(gear: Gear, reversed: boolean): THREE.BufferGeometry {
 
 export function brick({ kind, gear = 'middle', reversed = false }: Pick<Placed, 'kind' | 'gear' | 'reversed'>): Brick {
   const root = new THREE.Group();
-  const none = { root, copper: null, shaft: null, stick: null };
-  const { cells } = parts[kind];
-  const body = once(`${kind} body`, () => (kind === 'wheel' ? rim().body : cubes(cells).body));
-  const holes = once(`${kind} holes`, () => (kind === 'wheel' ? rim().holes : cubes(cells).holes));
+  const none = { root, copper: null, shaft: null, stick: null, extend: null };
+  const body = once(`${kind} body`, () => (kind === 'wheel' ? rim().body : cubes(parts[kind]).body));
+  const holes = once(`${kind} holes`, () => (kind === 'wheel' ? rim().holes : cubes(parts[kind]).holes));
   switch (kind) {
     case 'block':
     case 'beam':
@@ -144,9 +145,28 @@ export function brick({ kind, gear = 'middle', reversed = false }: Pick<Placed, 
       const shaft = spindle();
       const copper = paint(palette.copper, 0.5, 0.42);
       root.add(mesh(body, copper), mesh(holes, paints.dark), shaft);
-      root.add(mesh(once(`arrows ${gear} ${reversed}`, () => arrows(gear, reversed)), paints.arrows));
+      root.add(mesh(once(`arrows ${gear} ${reversed}`, () => arrows(kind, gear, reversed)), paints.arrows));
       root.add(mesh(once('faceplate', () => new RoundedBoxGeometry(CELL - 0.012, 0.05, CELL - 0.012, 2, 0.01)), paints.steel, 0, HALF - 0.023, 0));
       return { ...none, copper, shaft };
+    }
+    case 'piston': {
+      const copper = paint(palette.copper, 0.5, 0.42);
+      const top = 1.5 * CELL;
+      const { stroke, thick } = piston;
+      root.add(mesh(once('cylinder', () => new RoundedBoxGeometry(CELL - 0.003, 2 * CELL - thick - 0.006, CELL - 0.003, 2, 0.014)), copper, 0, HALF - thick / 2, 0));
+      root.add(mesh(holes, paints.dark), mesh(once(`push ${reversed}`, () => arrows(kind, gear, reversed)), paints.arrows));
+      // A rod as long as its way out would not fit inside, so it comes out in two.
+      const long = 0.3;
+      const [sleeve, head] = [new THREE.Group(), new THREE.Group()];
+      sleeve.add(mesh(once('sleeve', () => new THREE.CylinderGeometry(0.052, 0.052, long, 20)), paints.casing, 0, top - thick - long / 2 - 0.004, 0));
+      head.add(mesh(once('rod', () => new THREE.CylinderGeometry(0.035, 0.035, long, 18)), paints.steel, 0, top - thick - long / 2, 0));
+      head.add(mesh(once('head', () => new RoundedBoxGeometry(CELL - 0.012, thick - 0.002, CELL - 0.012, 2, 0.01)), paints.steel, 0, top - thick / 2, 0));
+      root.add(sleeve, head);
+      const extend = (metres: number): void => {
+        head.position.y = metres;
+        sleeve.position.y = Math.min(metres, stroke) / 2;
+      };
+      return { ...none, copper, extend };
     }
     case 'lever': {
       const stick = new THREE.Group();
@@ -225,13 +245,14 @@ export function portraits(renderer: THREE.WebGLRenderer, all: readonly Kind[]): 
   renderer.setSize(size, size, false);
   renderer.setClearColor(0, 0);
   const taken = all.map((kind): [Kind, string] => {
-    const { root, copper } = brick({ kind });
+    const { root, copper, extend } = brick({ kind });
+    extend?.(0.14);
     // Standing the way it would on a machine.
     if (kind === 'wheel' || kind === 'motor' || kind === 'axle') root.rotation.set(Math.PI / 2, 0, kind === 'wheel' ? 0 : -0.9);
     scene.add(root);
     const bounds = new THREE.Box3().setFromObject(root);
     const middle = bounds.getCenter(new THREE.Vector3());
-    const half = { block: 0.17, axle: 0.17, motor: 0.17, lever: 0.21, battery: 0.21, wheel: 0.33, beam: 0.46, plate: 0.5 }[kind];
+    const half = { block: 0.17, axle: 0.17, motor: 0.17, lever: 0.21, battery: 0.21, piston: 0.29, wheel: 0.33, beam: 0.46, plate: 0.5 }[kind];
     Object.assign(camera, { left: -half, right: half, top: half, bottom: -half });
     camera.updateProjectionMatrix();
     camera.lookAt(0, 0, 0);

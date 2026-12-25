@@ -2,7 +2,7 @@
 
 A garage where you build machines out of a few simple parts that really affect each other, and switch them on.
 
-Blocks, beams, plates, axles, wheels, motors, batteries and levers snap together on one grid. Join them with cables, turn on the power, and whatever you built does what physics says it does. Nothing in the simulation knows what a car is, yet you can build one. In English and Korean.
+Blocks, beams, plates, axles, wheels, motors, pistons, batteries and levers snap together on one grid. Join them with cables, turn on the power, and whatever you built does what physics says it does. Nothing in the simulation knows what a car is, yet you can build one. In English and Korean.
 
 **Play it at [zeikar.dev/bay-one](https://zeikar.dev/bay-one/).** It is an early prototype, out to answer one question: can you build a machine nobody planned for?
 
@@ -23,7 +23,7 @@ npm run build
 
 **Building.** Pick a part, then click the face it goes on, or drag it there from the shelf. R turns it and T slides it along, so a beam can be held by its end. Click a part to change it, move it (M) or take it off (Delete). With the cable, click the two ends. Drag to look around, and Ctrl+Z (Cmd+Z on a Mac) undoes, and with Shift it redoes. With the keyboard, Tab to the 3D view: the arrow keys go from place to place and Enter puts the part there.
 
-**Running.** Each lever has two keys, one above the other: the upper one is forwards. The car's left wheels are Q and A, its right wheels E and D. Click a motor to see its numbers. Enter turns the power on, and Enter or Esc brings the machine back.
+**Running.** Each lever has two keys, one above the other: the upper one is forwards. The car's left wheels are Q and A, its right wheels E and D. Click a motor or a piston to see its numbers. Enter turns the power on, and Enter or Esc brings the machine back.
 
 The machine is kept in the page's address, and Copy link at the bottom shares it. The browser also remembers the last one you built.
 

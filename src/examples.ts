@@ -8,6 +8,7 @@ const up = (y: Vec, spin = 0): number => directions.findIndex((d) => same(d, y))
 const LEFT: Vec = [0, 0, -1];
 const RIGHT: Vec = [0, 0, 1];
 const DOWN: Vec = [0, -1, 0];
+const FRONT: Vec = [1, 0, 0];
 
 /** A plate with a battery, two levers and four motors, the far side's reversed so that both push the same way. */
 function chassis(tip: (at: Vec, side: Vec) => Placed[]): Blueprint {
@@ -84,4 +85,26 @@ export const grabber: Blueprint = {
     { kind: 'block', at: [7, 4, 0], turn: 0 },
   ],
   cables: [[2, 3], [2, 4], [2, 5], [2, 6], [3, 7], [3, 9], [4, 11], [4, 13], [5, 16], [6, 20], [6, 22]],
+};
+
+/** Four legs that push it off the ground, those behind a block longer so that it goes forward, and a tongue between its eyes. */
+export const frog: Blueprint = {
+  v: 3,
+  parts: [
+    { kind: 'plate', at: [0, 3, 0], turn: 1 },
+    { kind: 'battery', at: [-2, 4, 0], turn: 0 },
+    { kind: 'lever', at: [2, 4, -1], turn: 0, keys: 0, stays: false },
+    { kind: 'lever', at: [2, 4, 1], turn: 0, keys: 2, stays: false },
+    { kind: 'lever', at: [0, 4, 0], turn: 0, keys: 1, stays: false },
+    { kind: 'piston', at: [1, 4, 0], turn: up(FRONT), reversed: false },
+    { kind: 'beam', at: [2, 3, 0], turn: 1 },
+    { kind: 'beam', at: [-2, 3, 0], turn: 1 },
+    ...[LEFT, RIGHT].flatMap(([, , side]): Placed[] => [
+      { kind: 'piston', at: [2, 4, side * 3], turn: up(DOWN), reversed: false },
+      { kind: 'block', at: [-2, 3, side * 3], turn: 0 },
+      { kind: 'piston', at: [-2, 4, side * 4], turn: up(DOWN), reversed: false },
+      { kind: 'block', at: [-2, 2, side * 4], turn: 0 },
+    ]),
+  ],
+  cables: [[1, 2], [1, 3], [1, 4], [4, 5], [2, 8], [2, 10], [3, 12], [3, 14]],
 };

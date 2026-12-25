@@ -9,7 +9,7 @@ export interface Placed {
   at: Vec;
   /** Which of the 24 ways round (grid.ts). */
   turn: number;
-  /** A motor's gear, and whether it runs backwards. */
+  /** A motor's gear, and whether it or a piston runs backwards. */
   gear?: Gear;
   reversed?: boolean;
   /** A lever's pair of keys, and whether it stays where it is put. */
@@ -58,6 +58,7 @@ function parsePart(raw: unknown): Placed | null {
   const p: Placed = { kind: kind as Kind, at: [at[0], at[1], at[2]], turn };
   if (!cellsOf(p).every(inBay)) return null;
   if (p.kind === 'motor') return { ...p, gear: has(gears, gear) ? (gear as Gear) : 'middle', reversed: reversed === true };
+  if (p.kind === 'piston') return { ...p, reversed: reversed === true };
   if (p.kind === 'lever') return { ...p, keys: whole(keys, keyPairs.length) ? keys : 0, stays: stays === true };
   return p;
 }

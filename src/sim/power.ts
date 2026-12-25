@@ -1,5 +1,5 @@
 import type { Blueprint } from './blueprint';
-import { battery, motor } from './parts';
+import { battery, driven } from './parts';
 
 // A cable has two cores, so one cable is a whole circuit. Power leaves the batteries and goes through
 // anything on the way; a lever on the way lets it through, swaps the cores, or cuts it.
@@ -9,7 +9,7 @@ export type Position = -1 | 0 | 1;
 export interface Feed {
   /** Batteries joined side by side. */
   batteries: number[];
-  /** 1 forwards, -1 with the cores swapped. */
+  /** Pistons too. 1 forwards, -1 with the cores swapped. */
   motors: { part: number; sign: 1 | -1 }[];
   /** The levers join its two cores somewhere. */
   shorted: boolean;
@@ -105,7 +105,7 @@ export function trace(b: Blueprint, cables: readonly (readonly [number, number])
 
   const braked = new Set<number>();
   b.parts.forEach((p, i) => {
-    if (p.kind !== 'motor' || !reached.has(root(i))) return;
+    if (!driven(p.kind) || !reached.has(root(i))) return;
     const to = reach.get(root(i));
     if (to) to.feed.motors.push({ part: i, sign: to.sign });
     else braked.add(i);
@@ -113,17 +113,18 @@ export function trace(b: Blueprint, cables: readonly (readonly [number, number])
   return { feeds, braked };
 }
 
-/** Motors that no battery reaches, however the levers stand. */
+/** Motors and pistons that no battery reaches, however the levers stand. */
 export function unfed(b: Blueprint): number[] {
   const { feeds, braked } = trace(b, b.cables, () => 0);
   const reached = new Set([...braked, ...feeds.flatMap((f) => f.motors.map((m) => m.part))]);
-  return b.parts.flatMap((p, i) => (p.kind === 'motor' && !reached.has(i) ? [i] : []));
+  return b.parts.flatMap((p, i) => (driven(p.kind) && !reached.has(i) ? [i] : []));
 }
 
 export interface Spinning {
-  /** Volts the motor makes by turning, seen from its own terminals. */
+  /** Volts the motor makes by moving, seen from its own terminals. */
   backVolts: number;
   sign: 1 | -1;
+  ohms: number;
 }
 
 /** Volts between the cores. The motors share the supply, so one drawing hard leaves less for the rest. */
@@ -131,8 +132,8 @@ export function supply(batteries: number, motors: readonly Spinning[]): number {
   let flow = (battery.volts * batteries) / battery.ohms;
   let ease = batteries / battery.ohms;
   for (const m of motors) {
-    flow += (m.sign * m.backVolts) / motor.ohms;
-    ease += 1 / motor.ohms;
+    flow += (m.sign * m.backVolts) / m.ohms;
+    ease += 1 / m.ohms;
   }
   return flow / ease;
 }

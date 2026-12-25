@@ -1,6 +1,6 @@
 import type { Blueprint } from '../sim/blueprint';
 import { keyPairs } from '../sim/blueprint';
-import { AIR_TEMP, gears, motor } from '../sim/parts';
+import { AIR_TEMP, driven, gears, motor, piston } from '../sim/parts';
 import type { Position } from '../sim/power';
 import { unfed } from '../sim/power';
 import type { World } from '../sim/world';
@@ -78,21 +78,23 @@ export class Drive {
     this.told.clear();
     this.buttons.clear();
     this.news.replaceChildren();
-    this.reading.textContent = b.parts.some((p) => p.kind === 'motor') ? text.watch : '';
     const has = (kind: string): boolean => b.parts.some((p) => p.kind === kind);
-    this.gauges.replaceChildren(...(has('battery') ? [this.charge.root] : []), ...(has('motor') ? [this.heat.root] : []), this.reading);
-    this.gauges.hidden = !has('battery') && !has('motor');
+    const works = b.parts.some((p) => driven(p.kind));
+    this.reading.textContent = works ? text.watch : '';
+    this.gauges.replaceChildren(...(has('battery') ? [this.charge.root] : []), ...(works ? [this.heat.root] : []), this.reading);
+    this.gauges.hidden = !has('battery') && !works;
     const pairs = [...new Set(b.parts.flatMap((p) => (p.kind === 'lever' ? [p.keys ?? 0] : [])))].sort();
     this.pads.replaceChildren(...pairs.map((pair) => this.pad(pair)));
-    if (has('motor') && !has('battery')) this.tell('noBattery', text.noBattery);
+    if (works && !has('battery')) this.tell('noBattery', text.noBattery);
     else if (unfed(b).length > 0) this.tell('unfed', text.unfed);
-    else if (has('motor') && !has('lever')) this.tell('noLever', text.noLever);
+    else if (works && !has('lever')) this.tell('noLever', text.noLever);
   }
 
   /** The part whose numbers are shown. */
   watch(part: number | null): void {
-    this.watched = part !== null && this.blueprint?.parts[part]?.kind === 'motor' ? part : null;
-    this.reading.textContent = this.watched === null && this.blueprint?.parts.some((p) => p.kind === 'motor') ? text.watch : '';
+    const p = part === null ? undefined : this.blueprint?.parts[part];
+    this.watched = p && driven(p.kind) ? part : null;
+    this.reading.textContent = this.watched === null && this.blueprint?.parts.some((o) => driven(o.kind)) ? text.watch : '';
   }
 
   show(world: World): void {
@@ -105,10 +107,11 @@ export class Drive {
     this.heat.set(share, text.degrees(hottest), share > 0.75);
     if (this.watched !== null) {
       const i = this.watched;
-      this.reading.textContent = text.reading((Math.abs(world.speeds[i]!) * 60) / (2 * Math.PI), Math.abs(world.amps[i]!), world.temps[i]!);
+      const [amps, temp] = [Math.abs(world.amps[i]!), world.temps[i]!];
+      this.reading.textContent = parts[i]!.kind === 'piston' ? text.pushing(Math.min(piston.stroke, Math.max(0, world.reach[i]!)), amps, temp) : text.reading((Math.abs(world.speeds[i]!) * 60) / (2 * Math.PI), amps, temp);
     }
     for (const i of world.burnt) {
-      const why = world.locked.has(i) ? 'locked' : Math.abs(world.speeds[i]!) >= 0.5 ? 'worked' : gears[parts[i]!.gear ?? 'middle'] >= gears.strong ? 'tooHeavy' : 'stuck';
+      const why = parts[i]!.kind === 'piston' ? (world.locked.has(i) ? 'pistonLocked' : 'piston') : world.locked.has(i) ? 'locked' : Math.abs(world.speeds[i]!) >= 0.5 ? 'worked' : gears[parts[i]!.gear ?? 'middle'] >= gears.strong ? 'tooHeavy' : 'stuck';
       if (!this.told.has(`burnt ${i}`)) this.tell(`burnt ${i}`, text.burnt[why]);
     }
     if (world.unplugged.size > 0) this.tell('unplugged', text.unplugged);

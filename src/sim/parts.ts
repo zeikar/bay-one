@@ -5,9 +5,9 @@ export const CELL = 0.2;
 
 /**
  * What a face does to whatever sits against it. Two solid faces hold each other fast, a turning face
- * lets the other side spin, and a blank face holds nothing.
+ * lets the other side spin, a pushing face carries it straight out and back, and a blank face holds nothing.
  */
-export type Face = 'solid' | 'turning' | 'blank';
+export type Face = 'solid' | 'turning' | 'pushing' | 'blank';
 
 export interface Part {
   /** The cells it fills, around its own [0, 0, 0]. */
@@ -38,6 +38,7 @@ const catalogue = {
   motor: { cells: [[0, 0, 0]], mass: 9, face: spindle, wired: true },
   battery: { cells: [[0, 0, 0], [1, 0, 0]], mass: 14, face: solid, wired: true },
   lever: { cells: [[0, 0, 0]], mass: 2, face: solid, wired: true },
+  piston: { cells: [[0, 0, 0], [0, 1, 0]], mass: 10, face: (cell, out) => (cell[1] === 1 && out[1] === 1 ? 'pushing' : 'solid'), wired: true },
 } satisfies Record<string, Part>;
 
 export type Kind = keyof typeof catalogue;
@@ -65,5 +66,34 @@ export const motor = {
   cooling: 4,
 };
 export const AIR_TEMP = 25;
+
+/** A motor that turns a screw: strong and quick, and without power nothing can move it. It switches itself off at either end. */
+export const piston = {
+  /** How far its head goes, in metres. */
+  stroke: 2 * CELL,
+  /** Newtons per amp, and volts per metre a second. */
+  strength: 9,
+  ohms: 0.15,
+  /** Newtons that rubbing takes. */
+  drag: 40,
+  /** Kilograms of the whole that go out with the head, and how thick that is, in metres. */
+  headMass: 4,
+  thick: 0.04,
+};
+
+/** What moves by itself once a cable feeds it, and can burn out. Both work alike: what one turns, the other pushes. */
+export const driven = (kind: Kind): boolean => kind === 'motor' || kind === 'piston';
+
+interface Geared {
+  kind: Kind;
+  gear?: Gear;
+}
+/** What a motor's shaft or a piston's head gets for each amp, and gives back in volts for each radian or metre a second. */
+export const pullOf = ({ kind, gear = 'middle' }: Geared): number => (kind === 'piston' ? piston.strength : motor.strength * gears[gear]);
+/** Rubbing inside, seen from there. */
+export const rubOf = ({ kind, gear = 'middle' }: Geared): number => (kind === 'piston' ? piston.drag : motor.drag * gears[gear]);
+export const ohmsOf = (kind: Kind): number => (kind === 'piston' ? piston : motor).ohms;
+/** Whether it stays as it is without power. */
+export const keepsStill = ({ kind, gear }: Geared): boolean => kind === 'piston' || gear === HOLDING;
 
 export const battery = { volts: 36, ohms: 0.03, joules: 500_000 };

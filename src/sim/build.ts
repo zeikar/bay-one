@@ -24,6 +24,8 @@ export interface Contact {
   out: Vec;
   /** Whose turning end this is: one of the two, both when two ends meet, or neither when they hold fast. */
   turners: number[];
+  /** And whose pushing end. */
+  pushers: number[];
 }
 
 /** Every pair of faces that hold each other. */
@@ -38,7 +40,8 @@ export function contacts(all: readonly Placed[]): Contact[] {
         const mine = faceOf(p, cell, out);
         const theirs = faceOf(all[b]!, add(cell, out), scale(out, -1));
         if (mine === 'blank' || theirs === 'blank') continue;
-        found.push({ a, b, cell, out, turners: [...(mine === 'turning' ? [a] : []), ...(theirs === 'turning' ? [b] : [])] });
+        const whose = (face: Face): number[] => [...(mine === face ? [a] : []), ...(theirs === face ? [b] : [])];
+        found.push({ a, b, cell, out, turners: whose('turning'), pushers: whose('pushing') });
       }
     }
   });
@@ -47,7 +50,7 @@ export function contacts(all: readonly Placed[]): Contact[] {
 
 const UP: Vec = [0, 1, 0];
 
-/** Every face that would hold a part there, as the spot it was put on. Ends that turn come last. */
+/** Every face that would hold a part there, as the spot it was put on. Ends that turn or push come last. */
 function holds(all: readonly Placed[], p: Placed, at = filled(all)): Spot[] {
   const fast: Spot[] = [];
   const loose: Spot[] = [];
@@ -61,7 +64,7 @@ function holds(all: readonly Placed[], p: Placed, at = filled(all)): Spot[] {
         continue;
       }
       const faces = [faceOf(p, cell, scale(out, -1)), faceOf(all[part]!, from, out)];
-      if (!faces.includes('blank')) (faces.includes('turning') ? loose : fast).push({ cell, out, part });
+      if (!faces.includes('blank')) (faces.every((f) => f === 'solid') ? fast : loose).push({ cell, out, part });
     }
   }
   return [...fast, ...loose];
@@ -76,7 +79,7 @@ export function canStand(all: readonly Placed[], p: Placed, at = filled(all)): b
 function rank(kind: Kind, turn: number, out: Vec): number {
   const { x, y } = turns[turn]!;
   const along = (v: Vec, w: Vec): boolean => same(v, w) || same(v, scale(w, -1));
-  if (kind === 'motor' || kind === 'axle') return same(y, out) ? 0 : same(y, scale(out, -1)) ? 2 : 1;
+  if (kind === 'motor' || kind === 'axle' || kind === 'piston') return same(y, out) ? 0 : same(y, scale(out, -1)) ? 2 : 1;
   if (kind === 'wheel') return along(y, out) ? 0 : 1;
   if (kind === 'plate') return (along(y, UP) ? 0 : 2) + (along(x, [1, 0, 0]) ? 0 : 1);
   if (kind === 'beam') return along(x, out[1] === 0 ? out : [1, 0, 0]) ? 0 : 1;
@@ -146,7 +149,7 @@ export function waysToPlace(all: readonly Placed[], kind: Kind, cell: Vec, out: 
       cells
         .map((c): Placed => ({ kind, at: sub(cell, rotate(turn, c)), turn }))
         .filter((p) => faceOf(p, cell, back) !== 'blank' && canStand(all, p, at))
-        .map((p) => (kind === 'motor' ? motor(p) : kind === 'lever' ? { ...p, keys: 0, stays: false } : p)),
+        .map((p) => (kind === 'motor' ? motor(p) : kind === 'piston' ? { ...p, reversed: false } : kind === 'lever' ? { ...p, keys: 0, stays: false } : p)),
     )
     .filter((places) => places.length > 0);
 }

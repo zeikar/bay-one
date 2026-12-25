@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { car, grabber, sweeper, walker } from '../examples';
+import { car, frog, grabber, sweeper, walker } from '../examples';
 import type { Placed } from './blueprint';
 import { canStand, contacts, movedTo, openFaces, pick, STAND, waysFor, waysToPlace } from './build';
 import type { Vec } from './grid';
@@ -19,6 +19,12 @@ describe('what holds what', () => {
     const found = contacts([motor, block([0, 0, 0]), block([0, 2, 0])]);
     expect(found.find((c) => c.b === 1)?.turners).toEqual([]);
     expect(found.find((c) => c.b === 2)?.turners).toEqual([0]);
+  });
+
+  it('a piston pushes what is on its head, and holds on by the rest of its two cells', () => {
+    const piston: Placed = { kind: 'piston', at: [0, 1, 0], turn: 0 };
+    const found = contacts([piston, block([0, 0, 0]), block([1, 2, 0]), block([0, 3, 0])]);
+    expect(found.map((c) => [c.b, c.pushers])).toEqual(expect.arrayContaining([[1, []], [2, []], [3, [0]]]));
   });
 
   it('a wheel holds by its hub and not by its tread', () => {
@@ -48,6 +54,7 @@ describe('putting a part on', () => {
     expect(waysToPlace(all, 'block', [0, 6, 0], UP)).toHaveLength(1);
     expect(waysToPlace(all, 'beam', [0, 6, 0], UP)).toHaveLength(3);
     expect(waysToPlace(all, 'motor', [0, 6, 0], UP)).toHaveLength(6);
+    expect(waysToPlace(all, 'piston', [0, 6, 0], UP)).toHaveLength(6);
   });
 
   it('slides a long part along, so it can be held by its end', () => {
@@ -72,7 +79,7 @@ describe('putting a part on', () => {
     expect(waysToPlace([wheel], 'block', [2, 3, 0], [1, 0, 0])).toHaveLength(0);
   });
 
-  it.each([['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper]])('could have built the %s part by part', (_, b) => {
+  it.each([['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper], ['frog', frog]])('could have built the %s part by part', (_, b) => {
     // Whatever order it takes, every part finds something already there to hold it.
     let left = [...b.parts];
     const built: Placed[] = [];

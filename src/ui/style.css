@@ -440,6 +440,7 @@ button {
 .reading {
   margin-top: 0.6rem;
   font-size: 0.875rem;
+  word-break: keep-all;
   font-variant-numeric: tabular-nums;
 }
 
@@ -580,6 +581,11 @@ button {
 
   .gauges {
     width: 12.5rem;
+  }
+
+  /* Its numbers take one line or two, and the box must not jump. */
+  .reading {
+    min-height: 2lh;
   }
 
   .corner {
@@ -738,7 +744,7 @@ button {
 }
 
 /* The title gives way, so that the names stay clear of undo. */
-@media (max-height: 500px) and (max-width: 640px) {
+@media (max-height: 500px) and (max-width: 640px), (max-width: 359px) {
   .samples h2 {
     display: none;
   }

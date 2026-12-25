@@ -28,7 +28,7 @@ export interface Strings {
   onlyWay: string;
   full: string;
   examplesTitle: string;
-  examples: Names<'car' | 'grabber' | 'walker' | 'sweeper'>;
+  examples: Names<'car' | 'grabber' | 'walker' | 'sweeper' | 'frog'>;
   metres: (m: number) => string;
   /** Which of the places outside the panel is about. */
   placesTitle: string;
@@ -68,16 +68,18 @@ export interface Strings {
   degrees: (t: number) => string;
   /** A motor's numbers while it works. */
   reading: (turnsPerMinute: number, amps: number, temp: number) => string;
-  /** Before a motor is picked. */
+  /** A piston's: how far out it is, in metres. */
+  pushing: (m: number, amps: number, temp: number) => string;
+  /** Before a motor or a piston is picked. */
   watch: string;
-  burnt: Names<'locked' | 'stuck' | 'tooHeavy' | 'worked'>;
+  burnt: Names<'locked' | 'stuck' | 'tooHeavy' | 'worked' | 'pistonLocked' | 'piston'>;
   unplugged: string;
   shorted: string;
   lost: string;
   flat: string;
   noBattery: string;
   noLever: string;
-  /** In the bay the motors are also outlined. */
+  /** In the bay those motors and pistons are also outlined. */
   unfed: string;
   slipped: string;
   /** Short of the distance to beat. */

@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { car, grabber, sweeper, walker } from './examples';
+import { car, frog, grabber, sweeper, walker } from './examples';
 import { fromLink, toLink } from './link';
 import type { Blueprint, Placed } from './sim/blueprint';
 import { bay, keyPairs, MOST_CABLES, MOST_PARTS, nothing, parseBlueprint } from './sim/blueprint';
 import type { Gear } from './sim/parts';
 import { gears, kinds } from './sim/parts';
 
-const machines: [string, Blueprint][] = [['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper], ['nothing', nothing]];
+const machines: [string, Blueprint][] = [['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper], ['frog', frog], ['nothing', nothing]];
 
 it.each(machines)('reads back a link, and one from before they were short: %s', (_, b) => {
   expect(fromLink(toLink(b))).toEqual(b);
@@ -21,6 +21,7 @@ it('has room for every part, all its choices, every way round and every corner o
   };
   for (const kind of kinds) for (let turn = 0; turn < 24; turn++) alone({ kind, at: [0, 5, 0], turn });
   for (const gear of Object.keys(gears) as Gear[]) for (const reversed of [true, false]) alone({ kind: 'motor', at: [0, 5, 0], turn: 0, gear, reversed });
+  for (const reversed of [true, false]) alone({ kind: 'piston', at: [0, 5, 0], turn: 0, reversed });
   for (const keys of keyPairs.keys()) for (const stays of [true, false]) alone({ kind: 'lever', at: [0, 5, 0], turn: 0, keys, stays });
   for (const x of [-bay.x, bay.x]) for (const y of [0, bay.y]) for (const z of [-bay.z, bay.z]) alone({ kind: 'block', at: [x, y, z], turn: 0 });
 });

@@ -1,5 +1,5 @@
 import type { Blueprint, Placed } from '../sim/blueprint';
-import { battery, gears, motor } from '../sim/parts';
+import { battery, driven, ohmsOf, pullOf } from '../sim/parts';
 import type { Knock, World } from '../sim/world';
 
 /**
@@ -168,9 +168,9 @@ export class Voices {
     // How near its top speed each motor turns and how hard it strains. Harder ones count for more in the pitch.
     let [turning, straining, effort, power] = [0, 0, 0, 0];
     b.parts.forEach((p, i) => {
-      if (p.kind !== 'motor' || world.burnt.has(i)) return;
-      const turn = Math.min(1.3, (Math.abs(world.speeds[i]!) * gears[p.gear ?? 'middle'] * motor.strength) / battery.volts);
-      const strain = Math.min(1, (Math.abs(world.amps[i]!) * motor.ohms) / battery.volts);
+      if (!driven(p.kind) || world.burnt.has(i)) return;
+      const turn = Math.min(1.3, (Math.abs(world.speeds[i]!) * pullOf(p)) / battery.volts);
+      const strain = Math.min(1, (Math.abs(world.amps[i]!) * ohmsOf(p.kind)) / battery.volts);
       const work = 0.15 * turn + strain;
       turning += turn * work;
       straining += strain * work;

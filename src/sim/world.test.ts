@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { car, grabber, sweeper, walker } from '../examples';
+import { car, frog, grabber, sweeper, walker } from '../examples';
 import { fromLink } from '../link';
 import type { Blueprint, Placed } from './blueprint';
 import { parseBlueprint, weightOf } from './blueprint';
 import { waysToPlace } from './build';
 import type { Vec } from './grid';
 import { spin, turns } from './grid';
-import { battery as cell, gears, motor as spec } from './parts';
+import { battery as cell, CELL, gears, motor as spec, piston as stem } from './parts';
 import type { Position } from './power';
-import { loadPhysics, World } from './world';
+import { DT, loadPhysics, World } from './world';
 import { ball, crates, distances, gaps, groundAt, HALF_WIDTH, heights } from './yard';
 
 beforeAll(loadPhysics);
@@ -608,4 +608,177 @@ it('keeps a heavy machine on the ground', () => {
   expect(w.middle(0)[0]).toBeGreaterThan(0);
   expect(highest - start).toBeLessThan(0.02);
   w.free();
+});
+
+describe('a piston', () => {
+  const [up, down, along] = [[0, 1, 0], [0, -1, 0], [1, 0, 0]].map((way) => turns.findIndex(({ y }) => y.join() === way.join())) as [number, number, number];
+  const piston = (at: Vec, turn: number, reversed = false): Placed => ({ kind: 'piston', at, turn, reversed });
+  /** A plate on the floor with a battery and a lever, and a piston that stands on it with so many plates on top. */
+  const jack = (plates: number, more: Placed[] = []): Blueprint =>
+    machine(
+      [
+        { kind: 'plate', at: [0, 0, 0], turn: 0 },
+        { kind: 'battery', at: [-2, 1, 0], turn: 0 },
+        { kind: 'lever', at: [-1, 1, 1], turn: 0, keys: 0, stays: false },
+        piston([1, 1, 0], up),
+        ...Array.from({ length: plates }, (_, i): Placed => ({ kind: 'plate', at: [1, 3 + i, 0], turn: 0 })),
+        ...more,
+      ],
+      [[1, 2], [2, 3]],
+    );
+
+  it('lifts what is on it, stays there without power, and comes back', () => {
+    const w = new World(jack(5));
+    const hold = (seconds: number, lever: Position): void => {
+      for (const end = w.seconds + seconds; w.seconds < end; ) w.step((i) => (i === 2 ? lever : 0));
+    };
+    const low = w.middle(4)[1];
+    hold(1, 1);
+    expect(w.reach[3]).toBeCloseTo(stem.stroke, 1);
+    hold(3, 0);
+    expect(w.middle(4)[1] - low).toBeCloseTo(stem.stroke, 1);
+    // Pulled down that fast it all jumps, so it gets a moment to settle.
+    hold(1, -1);
+    hold(2, 0);
+    expect(w.middle(4)[1]).toBeCloseTo(low, 1);
+    hold(0.05, 1);
+    hold(1, 0);
+    const halfway = w.reach[3]!;
+    expect(halfway).toBeGreaterThan(0.01);
+    expect(halfway).toBeLessThan(stem.stroke - 0.01);
+    hold(3, 0);
+    expect(w.reach[3]).toBeCloseTo(halfway, 2);
+    w.free();
+  });
+
+  it('switches itself off at its end, so holding the lever costs nothing', () => {
+    run(jack(1), 20, { 2: 1 }, (w) => {
+      expect(w.amps[3]).toBe(0);
+      expect(w.temps[3]).toBeLessThan(40);
+      expect(w.charge[1]).toBeGreaterThan(0.99);
+    });
+  });
+
+  it('goes the other way round when it is reversed', () => {
+    const b = jack(1);
+    run({ ...b, parts: b.parts.map((p) => (p.kind === 'piston' ? { ...p, reversed: true } : p)) }, 1, { 2: 1 }, (w) => expect(w.reach[3]).toBeLessThan(0.01));
+    run({ ...b, parts: b.parts.map((p) => (p.kind === 'piston' ? { ...p, reversed: true } : p)) }, 1, { 2: -1 }, (w) => expect(w.reach[3]).toBeGreaterThan(0.39));
+  });
+
+  it('burns out when what it pushes is also held by its own casing', () => {
+    // Blocks beside it join the plate on its head to the one it stands on.
+    const jammed = jack(1, [1, 2].map((y): Placed => ({ kind: 'block', at: [2, y, 0], turn: 0 })));
+    run(jammed, 15, { 2: 1 }, (w) => {
+      expect([...w.locked]).toEqual([3]);
+      expect(w.reach[3]).toBe(0);
+      expect([...w.burnt]).toEqual([3]);
+    });
+  });
+
+  it('switches off next to others that got to their ends a little before it', () => {
+    // Two columns of two under one plate. Which of them is late, if any, depends on the step the lever is let go at.
+    const lift = machine(
+      [
+        { kind: 'plate', at: [0, 0, 0], turn: 0 },
+        { kind: 'battery', at: [0, 1, 0], turn: 0 },
+        { kind: 'lever', at: [0, 1, 1], turn: 0, keys: 0, stays: false },
+        ...[2, -2].flatMap((x) => [1, 3].map((y) => piston([x, y, 0], up))),
+        { kind: 'plate', at: [0, 5, 0], turn: 0 },
+        ...[6, 7, 8].map((y): Placed => ({ kind: 'plate', at: [2, y, 0], turn: 0 })),
+      ],
+      [[1, 2], [2, 3], [3, 4], [2, 5], [5, 6]],
+    );
+    for (let late = 4; late < 12; late++) {
+      const w = new World(lift);
+      const lever = (t: number): Position => (t < 0.5 ? 0 : t < 1.5 ? 1 : t < 2.5 ? 0 : t < 2.62 + late * DT ? -1 : t < 3 ? 0 : -1);
+      while (w.seconds < 4) w.step((i) => (i === 2 ? lever(w.seconds) : 0));
+      expect([3, 4, 5, 6].map((i) => w.amps[i]), String(late)).toEqual([0, 0, 0, 0]);
+      w.free();
+    }
+  });
+
+  it('is held fast by one that pushes against it, but not by one that pushes along', () => {
+    const post = [1, 2, 3, 4, 5].map((y): Placed => ({ kind: 'block', at: [-1, y, -1], turn: 0 }));
+    const facing = jack(0, [piston([1, 5, 0], down), { kind: 'block', at: [1, 3, 0], turn: 0 }, ...post, { kind: 'plate', at: [0, 6, 0], turn: 0 }]);
+    const w = new World(facing);
+    expect([...w.locked].sort()).toEqual([3, 4]);
+    w.free();
+    // The second stands on its head, with its casing on the load.
+    const beside = jack(1, [piston([2, 2, -1], down)]);
+    const v = new World({ ...beside, cables: [...beside.cables, [2, 5]] });
+    expect(v.locked.size).toBe(0);
+    while (v.seconds < 1) v.step((i) => (i === 2 ? 1 : 0));
+    expect(v.reach[3]).toBeGreaterThan(stem.stroke - 0.05);
+    expect(v.reach[5]).toBeGreaterThan(stem.stroke - 0.05);
+    v.free();
+  });
+
+  it('gets a frog along in hops, and round', () => {
+    const hop = (levers: number[]): [ahead: number, turned: number, top: number] => {
+      const w = new World(frog);
+      const start = w.middle(0)[0];
+      let top = 0;
+      while (w.seconds < 6) {
+        const t = (w.seconds - 0.3) % 0.8;
+        w.step((i) => (levers.includes(i) && w.seconds > 0.3 ? (t < 0.2 ? 1 : -1) : 0));
+        top = Math.max(top, w.middle(0)[1]);
+      }
+      const nose = [0, 2, 2].map((n, i) => (i === 0 ? 0 : w.middle(3)[n]! - w.middle(2)[n]!));
+      const side = w.middle(3)[0] - w.middle(2)[0];
+      expect(w.burnt.size + w.unplugged.size).toBe(0);
+      const out: [number, number, number] = [w.middle(0)[0] - start, Math.abs(Math.atan2(side, nose[1]!)), top];
+      w.free();
+      return out;
+    };
+    const [ahead, turned, top] = hop([2, 3]);
+    expect(ahead).toBeGreaterThan(1.5);
+    expect(turned).toBeLessThan(0.5);
+    expect(top).toBeGreaterThan(0.7);
+    expect(hop([2])[1]).toBeGreaterThan(0.5);
+  });
+
+  it('makes a car hop, off heads with nothing on them', () => {
+    const legs = [-3, 3].flatMap((x) => [-1, 1].map((z) => piston([x, 4, z], down)));
+    const n = car.parts.length;
+    const hopper: Blueprint = {
+      ...car,
+      parts: [...car.parts, { kind: 'lever', at: [-2, 4, 1], turn: 0, keys: 3, stays: false }, ...legs],
+      cables: [...car.cables, [1, n], ...legs.map((_, i): [number, number] => [n, n + 1 + i])],
+    };
+    expect(parseBlueprint(JSON.stringify(hopper))).toEqual(hopper);
+    const w = new World(hopper);
+    let top = 0;
+    while (w.seconds < 3) {
+      w.step((i) => (i !== n || w.seconds < 0.5 ? 0 : w.seconds < 0.9 ? 1 : -1));
+      top = Math.max(top, w.middle(0)[1]);
+    }
+    // Its wheels are well off the ground, and in the end it stands on them again.
+    expect(top).toBeGreaterThan(0.3 + stem.stroke - CELL + 0.1);
+    expect(w.middle(0)[1]).toBeCloseTo(0.3, 1);
+    w.free();
+  });
+
+  it('pushes straight, and what it pushes against pushes back', () => {
+    // Two sleds on the floor, a cell apart, with a piston between them.
+    const b = machine(
+      [
+        { kind: 'plate', at: [0, 0, 0], turn: 0 },
+        { kind: 'battery', at: [-2, 1, 0], turn: 0 },
+        { kind: 'lever', at: [-2, 1, 1], turn: 0, keys: 0, stays: false },
+        piston([1, 1, 0], along),
+        { kind: 'beam', at: [5, 1, 0], turn: 0 },
+        { kind: 'plate', at: [6, 0, 0], turn: 0 },
+      ],
+      [[1, 2], [2, 3]],
+    );
+    const before = new World(b);
+    const [a, z] = [before.middle(0), before.middle(5)];
+    before.free();
+    run(b, 0.6, { 2: 1 }, (w) => {
+      expect(w.locked.size).toBe(0);
+      expect(w.middle(0)[0]).toBeLessThan(a[0]);
+      expect(w.middle(5)[0]).toBeGreaterThan(z[0]);
+      expect(w.middle(5)[0] - w.middle(0)[0] - (z[0] - a[0])).toBeCloseTo(w.reach[3]!, 2);
+    });
+  });
 });

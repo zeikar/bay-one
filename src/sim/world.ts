@@ -1,11 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import type { Blueprint } from './blueprint';
 import { cellsOf, weightOf } from './blueprint';
+import type { Contact } from './build';
 import { contacts } from './build';
 import type { Quat, Vec } from './grid';
-import { add, dot, quaternionOf, rotate, scale, spin, sub } from './grid';
+import { add, dot, quaternionOf, rotate, scale, spin, sub, turns } from './grid';
 import type { Kind } from './parts';
-import { AIR_TEMP, battery, CELL, gears, HOLDING, motor, parts, WHEEL_RADIUS } from './parts';
+import { AIR_TEMP, battery, CELL, driven, keepsStill, motor, ohmsOf, parts, piston, pullOf, rubOf, WHEEL_RADIUS } from './parts';
 import type { Feed, Network, Position } from './power';
 import { supply, trace } from './power';
 import { ball, bell, bench, crate, crates, farEdge, farSide, gallows, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, tee, trees, trunk } from './yard';
@@ -22,6 +23,10 @@ export const ORIGIN: Vec = [-3.4, 0, 0];
 /** Neighbours that aren't joined need a little air between them, or they rub. */
 const GAP = 0.05 * CELL;
 const ROUND = 0.03 * CELL;
+/** A piston's rod goes in and out of any casing. */
+const ROD = { itself: 2, casing: 4, radius: 0.035 };
+/** A piston that has stopped with this much of its way left, in metres, counts as at its end. */
+const SHORT = 0.04;
 /** A cable gives this much more than the distance it was fitted over, in metres. */
 const SLACK = 0.5;
 /** Metres a second that count as a blow to the bell. Untouched it hangs perfectly still. */
@@ -66,28 +71,41 @@ interface Mover extends Omit<Knock, 'blow'> {
   change: number;
 }
 
+/** Where two bodies meet that can turn or slide against each other. */
 interface Shaft {
-  /** The motors that turn it. Two motors can meet end to end. */
+  /** The motors that turn it, where two can meet end to end, or the piston that pushes it. */
   motors: number[];
-  joint: RAPIER.RevoluteImpulseJoint;
+  slides: boolean;
+  joint: RAPIER.UnitImpulseJoint;
   from: RAPIER.RigidBody;
   to: RAPIER.RigidBody;
   /** As seen by `from`. */
   axis: Vec;
   /** Where it was built, which both bodies see alike. */
   at: Vec;
-  /** Keeps it as it is while a motor in the holding gear gets no power. */
+  /** Keeps it as it is while a piston, or a motor in the holding gear, gets no power. */
   lock: RAPIER.ImpulseJoint | null;
+  /** Which end a piston is at: all the way out, all the way in, or neither. */
+  end: -1 | 0 | 1;
 }
 
 const vec = (v: Vec): { x: number; y: number; z: number } => ({ x: v[0], y: v[1], z: v[2] });
 const tuple = (v: { x: number; y: number; z: number }): Vec => [v.x, v.y, v.z];
 const whereIs = (o: RAPIER.RigidBody): Pose => ({ at: tuple(o.translation()), turn: o.rotation() });
 
-/** Whether two shafts, each through a cell and along one axis of the grid, lie on one line. */
-function inLine(p: { at: Vec; out: Vec }, q: { at: Vec; out: Vec }): boolean {
+/** Where two bodies are to turn or slide against each other, by the parts, or heads of pistons, that meet there. */
+interface Meeting extends Pick<Shaft, 'motors' | 'slides'> {
+  a: number;
+  b: number;
+  at: Vec;
+  out: Vec;
+}
+
+/** Whether two bodies can still move when they meet in both of these: shafts in line, or pistons that push them apart the same way. `swapped` is when `a` in one is `b` in the other. */
+function together(p: Meeting, q: Meeting, swapped: boolean): boolean {
+  if (p.slides && q.slides) return dot(p.out, q.out) === (swapped ? -1 : 1);
   const apart = sub(q.at, p.at);
-  return p.out.every((n, i) => n !== 0 ? q.out[i] !== 0 : apart[i] === 0);
+  return p.slides === q.slides && p.out.every((n, i) => (n !== 0 ? q.out[i] !== 0 : apart[i] === 0));
 }
 
 function shapeFor(kind: Kind): RAPIER.ColliderDesc {
@@ -112,14 +130,16 @@ export function middleOf(kind: Kind): Vec {
 /** A machine let go in the yard. Same blueprint and same levers, same result: no clock and no randomness in here. */
 export class World {
   seconds = 0;
-  /** By place in the blueprint's list of parts. Only motors warm up, only batteries run down. */
+  /** By place in the blueprint's list of parts. Only motors and pistons warm up, only batteries run down. */
   readonly temps: number[];
   readonly charge: number[];
   readonly amps: number[];
   readonly burnt = new Set<number>();
-  /** Turns of a motor's shaft, in radians a second. */
+  /** Turns of a motor's shaft, in radians a second, or how fast a piston's head goes out, in metres a second. */
   readonly speeds: number[];
-  /** Motors whose shaft and casing are held together somewhere else too, so they can't turn. */
+  /** How far out a piston's head is, in metres. */
+  readonly reach: number[];
+  /** Motors whose shaft and casing are held together somewhere else too, so they can't turn. The same goes for pistons. */
   readonly locked = new Set<number>();
   /** Motors with nothing on their shaft. */
   readonly idle = new Set<number>();
@@ -153,6 +173,8 @@ export class World {
 
   private readonly world: RAPIER.World;
   private readonly bodyOf: RAPIER.RigidBody[];
+  /** The shaft of each piston that can move. */
+  private readonly strokes = new Map<number, Shaft>();
   private readonly startOf: Pose[];
   private readonly shafts: Shaft[] = [];
   private readonly bodies: RAPIER.RigidBody[];
@@ -186,6 +208,7 @@ export class World {
     this.charge = all.map(() => 1);
     this.amps = all.map(() => 0);
     this.speeds = all.map(() => 0);
+    this.reach = all.map(() => 0);
     this.volts = all.map(() => null);
     const world = (this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 }));
     world.timestep = DT;
@@ -196,22 +219,33 @@ export class World {
     // Shapes are a little smaller than their cells, and a heavy machine dropped even that far may hop.
     this.lowered = all.length > 0 ? lowest * CELL + GAP : 0;
 
-    // Whatever is held fast is one body, however many parts it has.
+    // Whatever is held fast is one body, however many parts it has. A piston's head counts as a part, after all the others.
     const joined = contacts(all);
-    const group = all.map((_, i) => i);
+    const heads = new Map(all.flatMap((p, i) => (p.kind === 'piston' ? [i] : [])).map((i, n) => [i, all.length + n]));
+    const group = Array.from({ length: all.length + heads.size }, (_, i) => i);
     const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i]!)));
-    for (const c of joined) if (c.turners.length === 0) group[root(c.b)] = root(c.a);
+    /** Which of a part's two halves is held there. */
+    const held = (i: number, { pushers }: Contact): number => (pushers.includes(i) ? heads.get(i)! : i);
+    for (const c of joined) if (c.turners.length === 0) group[root(held(c.b, c))] = root(held(c.a, c));
     const bodies = new Map<number, RAPIER.RigidBody>();
-    this.startOf = all.map((p) => {
-      const at = sub(cellMiddle(p.at), [0, this.lowered, 0]);
-      return { at, turn: quaternionOf(p.turn) };
-    });
-    this.bodyOf = all.map((p, i) => {
+    const bodyFor = (i: number): RAPIER.RigidBody => {
       let body = bodies.get(root(i));
       if (!body) {
         // Its own frame is the yard's, so a part's place in it is where it started.
         body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setAngularDamping(0.05));
         bodies.set(root(i), body);
+      }
+      return body;
+    };
+    this.startOf = all.map((p) => {
+      const at = sub(cellMiddle(p.at), [0, this.lowered, 0]);
+      return { at, turn: quaternionOf(p.turn) };
+    });
+    this.bodyOf = all.map((p, i) => {
+      const body = bodyFor(i);
+      if (p.kind === 'piston') {
+        this.addPiston(i, body, bodyFor(heads.get(i)!));
+        return body;
       }
       const { at, turn } = this.startOf[i]!;
       const middle = add(at, scale(rotate(p.turn, middleOf(p.kind)), CELL));
@@ -229,34 +263,36 @@ export class World {
     });
     this.bodies = [...bodies.values()];
 
-    const hinges: { a: number; b: number; at: Vec; out: Vec; motors: number[] }[] = [];
+    const meetings: Meeting[] = [
+      ...joined.filter((c) => c.turners.length > 0).map((c) => ({ a: held(c.a, c), b: held(c.b, c), at: c.cell, out: c.out, motors: c.turners.filter((i) => driven(all[i]!.kind)), slides: false })),
+      ...[...heads].map(([i, head]) => ({ a: i, b: head, at: add(all[i]!.at, turns[all[i]!.turn]!.y), out: turns[all[i]!.turn]!.y, motors: [i], slides: true })),
+    ];
     const weight = weightOf(blueprint);
-    for (const { a, b, cell, out, turners } of joined) {
-      if (turners.length === 0) continue;
-      const motors = turners.filter((i) => all[i]!.kind === 'motor');
+    meetings.forEach((meeting, n) => {
+      const { a, b, at, out, motors, slides } = meeting;
       if (root(a) === root(b)) {
         for (const i of motors) this.locked.add(i);
-        continue;
+        return;
       }
-      // Two shafts between the same two bodies only turn when they are in line.
-      const hinge = { a: root(a), b: root(b), at: cell, out, motors };
-      for (const other of hinges) {
-        const samePair = (other.a === hinge.a && other.b === hinge.b) || (other.a === hinge.b && other.b === hinge.a);
-        if (samePair && !inLine(hinge, other)) for (const i of [...motors, ...other.motors]) this.locked.add(i);
+      for (const other of meetings.slice(0, n)) {
+        const samePair = (root(other.a) === root(a) && root(other.b) === root(b)) || (root(other.a) === root(b) && root(other.b) === root(a));
+        if (samePair && !together(meeting, other, root(other.a) !== root(a))) for (const i of [...motors, ...other.motors]) this.locked.add(i);
       }
-      hinges.push(hinge);
-      const middle = add(sub(cellMiddle(cell), [0, this.lowered, 0]), scale(out, CELL / 2));
+      const middle = add(sub(cellMiddle(at), [0, this.lowered, 0]), scale(out, CELL / 2));
       const anchor = vec(middle);
-      const [from, to] = [this.bodyOf[a]!, this.bodyOf[b]!];
-      const joint = world.createImpulseJoint(RAPIER.JointData.revolute(anchor, anchor, vec(out)), from, to, true) as RAPIER.RevoluteImpulseJoint;
+      const [from, to] = [bodyFor(a), bodyFor(b)];
+      const joint = world.createImpulseJoint(RAPIER.JointData[slides ? 'prismatic' : 'revolute'](anchor, anchor, vec(out)), from, to, true) as RAPIER.UnitImpulseJoint;
+      if (slides) joint.setLimits(-GAP, piston.stroke + GAP);
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased);
       // Bearings rub a little. Without that, a heavy cart creeps off by itself on level ground.
       joint.setMotorMaxForce(Math.max(BEARING, BEARING_PER_KG * weight));
       joint.configureMotorVelocity(0, FIRM);
-      this.shafts.push({ motors, joint, from, to, axis: out, at: middle, lock: null });
+      const shaft: Shaft = { motors, slides, joint, from, to, axis: out, at: middle, lock: null, end: slides ? -1 : 0 };
+      this.shafts.push(shaft);
+      if (slides) this.strokes.set(motors[0]!, shaft);
       // Locked while it strains against something, it needs more rounds to settle, or it pushes the machine along.
-      if (motors.some((i) => all[i]!.gear === HOLDING)) for (const body of [from, to]) body.setAdditionalSolverIterations(16);
-    }
+      if (motors.some((i) => keepsStill(all[i]!))) for (const body of [from, to]) body.setAdditionalSolverIterations(16);
+    });
     this.rolling = this.bodies.filter((o) => all.some((p, i) => p.kind === 'wheel' && this.bodyOf[i] === o));
     this.wholes = this.bodies.map((o) => [o]);
     for (const { from, to } of this.shafts) {
@@ -277,7 +313,7 @@ export class World {
     this.movers = [
       ...this.bodies.map((body): Mover => {
         const its = all.filter((_, i) => this.bodyOf[i] === body);
-        return { body, on: its.every((p) => p.kind === 'wheel') ? 'wheel' : 'part', kg: its.reduce((sum, p) => sum + parts[p.kind].mass, 0), speed: 0, change: 0 };
+        return { body, on: its.length > 0 && its.every((p) => p.kind === 'wheel') ? 'wheel' : 'part', kg: its.reduce((sum, p) => sum + parts[p.kind].mass, 0) || piston.headMass, speed: 0, change: 0 };
       }),
       ...this.crates.map((body): Mover => ({ body, on: 'crate', kg: crate.mass, speed: 0, change: 0 })),
     ];
@@ -285,6 +321,20 @@ export class World {
     this.teed = far === null ? null : this.teeUp();
     this.cableLength = blueprint.cables.map((_, i) => this.cableSpan(i) + SLACK);
     this.along = all.map((_, i) => this.middle(i)[0]);
+  }
+
+  /** Its casing in one body, and its head on a rod in the other. */
+  private addPiston(i: number, casing: RAPIER.RigidBody, head: RAPIER.RigidBody): void {
+    const { at, turn } = this.startOf[i]!;
+    const out = turns[this.blueprint.parts[i]!.turn]!.y;
+    const put = (shape: RAPIER.ColliderDesc, from: number, to: number, mass: number, body: RAPIER.RigidBody): void =>
+      void this.world.createCollider(shape.setTranslation(...add(at, scale(out, (from + to) / 2))).setRotation(turn).setMass(mass).setFriction(0.5).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply), body);
+    const slab = (from: number, to: number): RAPIER.ColliderDesc => RAPIER.ColliderDesc.roundCuboid(CELL / 2 - GAP - ROUND, (to - from) / 2 - ROUND, CELL / 2 - GAP - ROUND, ROUND);
+    const [bottom, top] = [GAP - CELL / 2, 1.5 * CELL - GAP];
+    const under = top - piston.thick;
+    put(slab(bottom, under - GAP).setCollisionGroups((ROD.casing << 16) | (0xffff & ~ROD.itself)), bottom, under - GAP, parts.piston.mass - piston.headMass, casing);
+    put(slab(under, top), under, top, piston.headMass, head);
+    put(RAPIER.ColliderDesc.cylinder((under - bottom) / 2, ROD.radius).setCollisionGroups((ROD.itself << 16) | (0xffff & ~ROD.casing)), bottom, under, 0, head);
   }
 
   private addGround(): void {
@@ -457,18 +507,27 @@ export class World {
     this.crossed = this.across >= 1;
   }
 
-  /** What a motor's shaft gets for each amp, and gives back in volts for each radian a second. */
   private pull(i: number): number {
-    return motor.strength * gears[this.blueprint.parts[i]!.gear ?? 'middle'];
+    return pullOf(this.blueprint.parts[i]!);
   }
 
-  /** Rubbing in the gears, seen from the shaft. */
   private rub(i: number): number {
-    return motor.drag * gears[this.blueprint.parts[i]!.gear ?? 'middle'];
+    return rubOf(this.blueprint.parts[i]!);
   }
 
+  private ohms(i: number): number {
+    return ohmsOf(this.blueprint.parts[i]!.kind);
+  }
+
+  /** All but the burnt, and the pistons that got to the end they are going to. */
   private runningOn(feed: Feed): Feed['motors'] {
-    return feed.motors.filter((m) => !this.burnt.has(m.part));
+    // One that is held somewhere else too has no stroke, and stays all the way in.
+    const end = (i: number): number => this.strokes.get(i)?.end ?? (this.blueprint.parts[i]!.kind === 'piston' ? -1 : 0);
+    return feed.motors.filter(({ part, sign }) => !this.burnt.has(part) && end(part) !== sign * this.facing(part));
+  }
+
+  private facing(i: number): 1 | -1 {
+    return this.blueprint.parts[i]!.reversed ? -1 : 1;
   }
 
   private chargedIn(feed: Feed): number[] {
@@ -485,12 +544,11 @@ export class World {
     }
     this.volts.fill(null);
     this.shorted = false;
-    const facing = (i: number): 1 | -1 => (all[i]!.reversed ? -1 : 1);
     for (const feed of this.network.feeds) {
       const charged = this.chargedIn(feed).length;
       if (charged === 0) continue;
       this.shorted ||= feed.shorted;
-      const running = this.runningOn(feed).map(({ part, sign }) => ({ part, sign: (sign * facing(part)) as 1 | -1, backVolts: this.speeds[part]! * this.pull(part) }));
+      const running = this.runningOn(feed).map(({ part, sign }) => ({ part, sign: (sign * this.facing(part)) as 1 | -1, backVolts: this.speeds[part]! * this.pull(part), ohms: this.ohms(part) }));
       const volts = feed.shorted ? 0 : supply(charged, running);
       for (const { part, sign } of running) this.volts[part] = sign * volts;
     }
@@ -507,12 +565,12 @@ export class World {
       let holds = false;
       for (const i of motors) {
         const volts = this.volts[i];
-        holds ||= !volts && this.blueprint.parts[i]!.gear === HOLDING;
+        holds ||= !volts && keepsStill(this.blueprint.parts[i]!);
         rub += this.rub(i);
         speed = this.speeds[i]!;
         if (volts == null) continue;
-        stalled += (volts * this.pull(i)) / motor.ohms;
-        slope += this.pull(i) ** 2 / motor.ohms;
+        stalled += (volts * this.pull(i)) / this.ohms(i);
+        slope += this.pull(i) ** 2 / this.ohms(i);
       }
       this.hold(shaft, holds);
       if (Math.abs(stalled) > rub) {
@@ -541,38 +599,55 @@ export class World {
     }
     const [from, to] = [shaft.from.rotation(), shaft.to.rotation()];
     const back = { w: to.w, x: -to.x, y: -to.y, z: -to.z };
-    const asBuilt = RAPIER.JointData.fixed(vec(shaft.at), { w: 1, x: 0, y: 0, z: 0 }, vec(shaft.at), times(back, from));
+    const there = shaft.slides ? spin(back, sub(add(tuple(shaft.from.translation()), spin(from, shaft.at)), tuple(shaft.to.translation()))) : shaft.at;
+    const asBuilt = RAPIER.JointData.fixed(vec(shaft.at), { w: 1, x: 0, y: 0, z: 0 }, vec(there), times(back, from));
     shaft.lock = this.world.createImpulseJoint(asBuilt, shaft.from, shaft.to, true);
   }
 
   /** Reads how fast everything turns now, and the current, charge and heat that go with it. */
   private meter(): void {
     const all = this.blueprint.parts;
-    for (const { motors, from, to, axis, lock } of this.shafts) {
+    for (const shaft of this.shafts) {
+      const { motors, slides, from, to, axis, lock, at } = shaft;
       if (motors.length === 0) continue;
+      if (slides) {
+        const [i] = motors as [number];
+        const out = spin(from.rotation(), axis);
+        const [start, now] = [from, to].map((o) => add(tuple(o.translation()), spin(o.rotation(), at))) as [Vec, Vec];
+        this.reach[i] = dot(sub(now, start), out);
+        this.speeds[i] = lock ? 0 : dot(sub(tuple(to.velocityAtPoint(vec(now))), tuple(from.velocityAtPoint(vec(now)))), out);
+        // Held there, it gives a little, which must not switch it on again.
+        if (lock) continue;
+        shaft.end = this.reach[i]! >= piston.stroke ? 1 : this.reach[i]! <= 0 ? -1 : 0;
+        // Others beside it that locked a little early can hold it just short of its end, where it would burn out.
+        const way = Math.sign(this.volts[i] ?? 0) as 1 | 0 | -1;
+        const left = way > 0 ? piston.stroke - this.reach[i]! : this.reach[i]!;
+        if (way !== 0 && left < SHORT && Math.abs(this.speeds[i]!) < 0.005) shaft.end = way;
+        continue;
+      }
       const speed = lock ? 0 : dot(sub(tuple(to.angvel()), tuple(from.angvel())), spin(from.rotation(), axis));
       for (const i of motors) this.speeds[i] = speed;
     }
     all.forEach((p, i) => {
-      if (p.kind !== 'motor') return;
+      if (!driven(p.kind)) return;
       const volts = this.volts[i];
-      const amps = volts == null ? 0 : (volts - this.speeds[i]! * this.pull(i)) / motor.ohms;
+      const amps = volts == null ? 0 : (volts - this.speeds[i]! * this.pull(i)) / this.ohms(i);
       this.amps[i] = amps;
-      const watts = amps ** 2 * motor.ohms - motor.cooling * (this.temps[i]! - AIR_TEMP);
+      const watts = amps ** 2 * this.ohms(i) - motor.cooling * (this.temps[i]! - AIR_TEMP);
       this.temps[i] = this.temps[i]! + (watts / motor.heatCapacity) * DT;
     });
     for (const feed of this.network.feeds) {
       const charged = this.chargedIn(feed);
       const drawn = feed.shorted
         ? (battery.volts / battery.ohms) * charged.length
-        : this.runningOn(feed).reduce((sum, { part, sign }) => sum + (all[part]!.reversed ? -sign : sign) * this.amps[part]!, 0);
+        : this.runningOn(feed).reduce((sum, { part, sign }) => sum + sign * this.facing(part) * this.amps[part]!, 0);
       for (const i of feed.batteries) this.amps[i] = 0;
       for (const i of charged) {
         this.amps[i] = drawn / charged.length;
         this.charge[i] = Math.min(1, Math.max(0, this.charge[i]! - (this.amps[i]! * battery.volts * DT) / battery.joules));
       }
     }
-    all.forEach((p, i) => p.kind === 'motor' && this.temps[i]! > motor.maxTemp && this.burnt.add(i));
+    all.forEach((p, i) => driven(p.kind) && this.temps[i]! > motor.maxTemp && this.burnt.add(i));
   }
 
   private cableSpan(i: number): number {

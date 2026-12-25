@@ -23,11 +23,11 @@ There is nothing to finish, but there is always a next thing to try. The road ou
 
 ## Parts
 
-Eight and a cable: block, beam, plate, axle, wheel, motor, battery, lever.
+Nine and a cable: block, beam, plate, axle, wheel, motor, piston, battery, lever.
 
-**Few parts, one way to join them.** Faces that touch hold each other. A motor's steel end turns what is on it, an axle's lets it turn, and a wheel holds only by its hub. That is the whole rulebook.
+**Few parts, one way to join them.** Faces that touch hold each other. A motor's steel end turns what is on it, an axle's lets it turn, a piston's pushes it straight out and pulls it back, and a wheel holds only by its hub. That is the whole rulebook.
 
-**A part doesn't know what it is for.** A motor on a wheel makes a car, on a beam an arm, on a post a turntable. A new part earns its place by what it does with all the others, not by the one machine it was thought up for.
+**A part doesn't know what it is for.** A motor on a wheel makes a car, on a beam an arm, on a post a turntable. A piston under a car makes it hop, at the end of a beam it punches, and beside an axle it lifts an arm. A new part earns its place by what it does with all the others, not by the one machine it was thought up for.
 
 **Every part is a few numbers on the outside, and an inside that can be opened later.** The world only ever sees the outside. When a motor can be opened, a winding dial will produce those same numbers, and no machine will need to change.
 
@@ -44,8 +44,8 @@ Eight and a cable: block, beam, plate, axle, wheel, motor, battery, lever.
 | Motion | weight, balance, collisions, tyre grip, the air that slows the ball | bending, air flow round a machine |
 | Drive | force and speed through the gear, rubbing | teeth meshing |
 | Electricity | voltage, current, resistance, charge left, short circuits | magnetic fields, battery chemistry |
-| Heat | one temperature per motor, heating and cooling | heat spreading inside a part |
-| Failure | a motor past its limit burns out, a cable pulled too far comes out | fatigue, cracks |
+| Heat | one temperature per motor or piston, heating and cooling | heat spreading inside a part |
+| Failure | a motor or piston past its limit burns out, a cable pulled too far comes out | fatigue, cracks |
 
 Cause and effect must hold even where the numbers are simplified: what the player changed is what changed the result, and the same machine run the same way always does the same thing.
 

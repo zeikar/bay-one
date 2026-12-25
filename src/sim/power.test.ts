@@ -76,7 +76,7 @@ describe('a lever', () => {
 });
 
 describe('sharing', () => {
-  const still = { sign: 1, backVolts: 0 } as const;
+  const still = { sign: 1, backVolts: 0, ohms: motor.ohms } as const;
 
   it('loses to a stalled motor what the battery itself resists', () => {
     expect(supply(1, [still])).toBeCloseTo((battery.volts * motor.ohms) / (battery.ohms + motor.ohms), 9);
@@ -88,8 +88,8 @@ describe('sharing', () => {
   });
 
   it('is held up by a motor already turning, whichever way that is', () => {
-    expect(supply(1, [{ sign: 1, backVolts: 30 }])).toBeGreaterThan(supply(1, [still]));
-    expect(supply(1, [{ sign: -1, backVolts: -30 }])).toBeCloseTo(supply(1, [{ sign: 1, backVolts: 30 }]), 9);
+    expect(supply(1, [{ ...still, backVolts: 30 }])).toBeGreaterThan(supply(1, [still]));
+    expect(supply(1, [{ ...still, sign: -1, backVolts: -30 }])).toBeCloseTo(supply(1, [{ ...still, backVolts: 30 }]), 9);
   });
 });
 

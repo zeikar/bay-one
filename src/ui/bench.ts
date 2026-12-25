@@ -4,7 +4,7 @@ import { keyPairs, MOST_CABLES, MOST_PARTS, nothing, weightOf } from '../sim/blu
 import type { Spot, Way } from '../sim/build';
 import { gripsAt, movedTo, openFaces, waysFor, waysToPlace } from '../sim/build';
 import type { Gear, Kind } from '../sim/parts';
-import { gears, HOLDING, kinds, parts } from '../sim/parts';
+import { driven, gears, HOLDING, kinds, parts } from '../sim/parts';
 import { unfed } from '../sim/power';
 import type { Place } from '../sim/yard';
 import { places } from '../sim/yard';
@@ -88,7 +88,7 @@ export class Bench {
     // A click leaves the focus where it was: these come and go, and Enter is for the power.
     for (const b of [clear, this.undoButton, this.redoButton]) b.addEventListener('mousedown', (e) => e.preventDefault());
 
-    const samples = (['car', 'grabber', 'walker', 'sweeper'] as const).map((id) => {
+    const samples = (['car', 'grabber', 'walker', 'sweeper', 'frog'] as const).map((id) => {
       const b = el('button', { type: 'button' }, text.examples[id]);
       b.addEventListener('mousedown', (e) => e.preventDefault());
       b.addEventListener('click', () => {
@@ -384,7 +384,7 @@ export class Bench {
   private introduce(kind: Kind): string {
     // A finger has no keys. It gets buttons once the part is on.
     const keys = byFinger() ? [] : [text.turnKey, ...(slides(kind) ? [text.slideKey] : [])];
-    const what = this.moving === null ? [text.about[kind], ...(kind === 'motor' ? [text.needsCable] : []), text.putOn] : [text.putAgain];
+    const what = this.moving === null ? [text.about[kind], ...(driven(kind) ? [text.needsCable] : []), text.putOn] : [text.putAgain];
     return [`${text.part[kind]}.`, ...what, ...keys, ...this.putAway].join(' ');
   }
 
@@ -548,7 +548,7 @@ export class Bench {
     this.say([`${text.part[p.kind]}.`, about, ...this.putAway].join(' '));
   }
 
-  /** The motors no battery reaches, once there is a battery. */
+  /** The motors and pistons no battery reaches, once there is a battery. */
   private get lacking(): Placed[] {
     const all = this.blueprint.parts;
     return all.some((p) => p.kind === 'battery') ? unfed(this.blueprint).map((i) => all[i]!) : [];
@@ -585,6 +585,8 @@ export class Bench {
     const nodes: Node[] = [];
     if (p.kind === 'motor') {
       nodes.push(choice(text.gear, (Object.keys(gears) as Gear[]).map((g) => [text.gears[g], p.gear === g, { gear: g }])));
+    }
+    if (driven(p.kind)) {
       nodes.push(choice(text.reversed, [[text.reversed, p.reversed === true, { reversed: !p.reversed }]]));
     }
     if (p.kind === 'lever') {

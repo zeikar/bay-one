@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Blueprint, Placed } from '../sim/blueprint';
 import { cellsOf, filled } from '../sim/blueprint';
 import type { Spot } from '../sim/build';
-import { pick, STAND, standFree } from '../sim/build';
+import { faceOf, pick, STAND, standFree } from '../sim/build';
 import type { Vec } from '../sim/grid';
 import { add, directions, key, quaternionOf } from '../sim/grid';
 import type { Kind } from '../sim/parts';
@@ -170,7 +170,7 @@ export class Stage {
     let best = { score: -Infinity, cell: p.at, out: [0, 1, 0] as Vec };
     for (const cell of cellsOf(p)) {
       for (const out of directions) {
-        if (taken.has(key(add(cell, out)))) continue;
+        if (taken.has(key(add(cell, out))) || faceOf(p, cell, out) === 'pushing') continue;
         const score = vector(out).dot(to) + out[1] * 0.6;
         if (score > best.score) best = { score, cell, out };
       }
@@ -280,7 +280,7 @@ export class Stage {
       root.quaternion.copy(turn);
     };
     b.parts.forEach((p, i) => {
-      const { root, copper, shaft, stick } = this.bricks[i]!;
+      const { root, copper, shaft, stick, extend } = this.bricks[i]!;
       place(root, world.poseOf(i));
       if (copper) {
         const burnt = world.burnt.has(i);
@@ -290,6 +290,7 @@ export class Stage {
         copper.emissiveIntensity = burnt ? 0 : heat ** 2 * 1.5;
       }
       if (shaft && p.kind === 'motor') shaft.rotation.y += world.speeds[i]! * dt;
+      extend?.(world.reach[i]!);
       if (stick) stick.rotation.z = -0.5 * position(i);
     });
     this.outside.crates.forEach((g, i) => {
