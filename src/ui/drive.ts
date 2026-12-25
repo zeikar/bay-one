@@ -3,9 +3,13 @@ import { keyPairs } from '../sim/blueprint';
 import { AIR_TEMP, driven, gears, motor, piston } from '../sim/parts';
 import type { Position } from '../sim/power';
 import { unfed } from '../sim/power';
+import { DT } from '../sim/world';
 import type { World } from '../sim/world';
+import { Keys } from '../script/keys';
+import type { Script } from '../script/lua';
 import { text } from '../i18n';
 import { el, svg } from './dom';
+import { wordsFor } from './editor';
 
 function gauge(label: string): { root: HTMLElement; set: (share: number, words: string, danger: boolean) => void } {
   const bar = el('span', { className: 'bar' });
@@ -25,16 +29,17 @@ function gauge(label: string): { root: HTMLElement; set: (share: number, words: 
 export class Drive {
   readonly root = el('section', { className: 'drive' });
   readonly stop = el('button', { className: 'plain', type: 'button' }, text.stop);
-  readonly corner = el('div', { className: 'corner' }, this.stop);
+  /** Leaves the machine to the hands. */
+  private readonly quit = el('button', { className: 'plain', type: 'button' }, text.stopCode);
+  readonly corner = el('div', { className: 'corner' }, this.stop, this.quit);
   private readonly pads = el('div', { className: 'pads' });
   private readonly gauges = el('div', { className: 'gauges' });
   private readonly news = el('div', { className: 'news' });
   private readonly charge = gauge(text.battery);
   private readonly heat = gauge(text.hottest);
   private readonly reading = el('p', { className: 'reading' });
-  /** The keys held in each pair, newest last, and where the levers that stay were left. */
-  private readonly held = new Map<number, (1 | -1)[]>();
-  private readonly left = new Map<number, Position>();
+  keys: Keys | null = null;
+  private script: Script | null = null;
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly told = new Set<string>();
   private blueprint: Blueprint | null = null;
@@ -47,34 +52,26 @@ export class Drive {
     addEventListener('keydown', (e) => {
       const key = this.keyOf(e.code);
       if (!key || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (!e.repeat) this.press(...key);
+      if (!e.repeat) this.keys!.press(key);
     });
     addEventListener('keyup', (e) => {
       const key = this.keyOf(e.code);
-      if (key) this.release(...key);
+      if (key) this.keys!.release(key);
     });
-    addEventListener('blur', () => {
-      const pairs = [...this.held.keys()];
-      this.held.clear();
-      for (const pair of pairs) this.light(pair);
-    });
+    addEventListener('blur', () => this.keys?.letGo());
+    this.quit.addEventListener('mousedown', (e) => e.preventDefault());
+    this.quit.addEventListener('click', () => this.end());
   }
 
-  /** Reads which way a lever in this machine stands. */
-  readonly position = (part: number): Position => {
-    const p = this.blueprint?.parts[part];
-    if (p?.kind !== 'lever') return 0;
-    const pair = p.keys ?? 0;
-    return (p.stays ? this.left.get(pair) : this.held.get(pair)?.at(-1)) ?? 0;
-  };
+  readonly position = (part: number): Position => this.keys?.position(part) ?? 0;
 
-  /** `high` is for a run with something high up to look at, or something that will fly. */
-  prepare(b: Blueprint, high: boolean): void {
+  /** `high` is for a run with something high up to look at, or something that will fly, and `now` tells how long it has gone on. */
+  prepare(b: Blueprint, high: boolean, now: () => number): void {
     this.blueprint = b;
     this.root.classList.toggle('high', high);
     this.watched = null;
-    this.held.clear();
-    this.left.clear();
+    this.end();
+    this.keys = new Keys(b, now);
     this.told.clear();
     this.buttons.clear();
     this.news.replaceChildren();
@@ -90,6 +87,44 @@ export class Drive {
     else if (works && !has('lever')) this.tell('noLever', text.noLever);
   }
 
+  /** Lets the machine's code work the keys. */
+  begin(script: Script): void {
+    this.script = script;
+    this.unsay(text.fetching);
+    this.step(0);
+    if (this.coded) this.tell('code', text.running);
+  }
+
+  /** Comes before each step of the machine, which is `seconds` into its run. */
+  step(seconds: number): void {
+    if (!this.script) return;
+    // Half a step over, so that a wait ends on the step nearest to it.
+    this.script.run(seconds + DT / 2, (keys) => this.keys!.hold(keys));
+    const { done, fault } = this.script;
+    if (fault) {
+      this.keys!.hold([]);
+      this.unsay(text.running);
+      this.tell('fault', wordsFor(fault));
+    }
+    if (done) this.close();
+  }
+
+  /** Takes the code off the keys. */
+  end(): void {
+    this.close();
+    this.keys?.hold([]);
+  }
+
+  /** Whether the code still has a say. What it held last, it goes on holding. */
+  private get coded(): boolean {
+    return this.script !== null || this.keys!.coded;
+  }
+
+  private close(): void {
+    this.script?.close();
+    this.script = null;
+  }
+
   /** The part whose numbers are shown. */
   watch(part: number | null): void {
     const p = part === null ? undefined : this.blueprint?.parts[part];
@@ -98,6 +133,9 @@ export class Drive {
   }
 
   show(world: World): void {
+    this.quit.hidden = !this.coded;
+    if (!this.coded) this.unsay(text.running);
+    for (const [key, b] of this.buttons) b.classList.toggle('down', this.keys!.on(key));
     const parts = this.blueprint!.parts;
     const charges = world.charge.filter((_, i) => parts[i]!.kind === 'battery');
     const charge = charges.reduce((sum, c) => sum + c, 0) / Math.max(1, charges.length);
@@ -129,10 +167,15 @@ export class Drive {
   tell(about: string, words: string, good = false): void {
     if (this.told.has(about)) return;
     this.told.add(about);
+    if (about === 'noLua') this.unsay(text.fetching);
     if ([...this.news.children].some((n) => n.textContent === words)) return;
     // It made it after all.
-    if (about === 'gap') [...this.news.children].find((n) => n.textContent === text.slipped)?.remove();
+    if (about === 'gap') this.unsay(text.slipped);
     this.post(words, good);
+  }
+
+  private unsay(words: string): void {
+    [...this.news.children].find((n) => n.textContent === words)?.remove();
   }
 
   /** How far the ball flew, which can change, so the last one goes. */
@@ -149,30 +192,10 @@ export class Drive {
     return p;
   }
 
-  private keyOf(code: string): [pair: number, way: 1 | -1] | null {
+  private keyOf(code: string): string | null {
     if (!this.blueprint || !this.root.isConnected) return null;
-    const pair = keyPairs.findIndex((p) => code === `Key${p[0]}` || code === `Key${p[1]}`);
-    if (pair < 0) return null;
-    return [pair, code === `Key${keyPairs[pair]![0]}` ? 1 : -1];
-  }
-
-  private press(pair: number, way: 1 | -1): void {
-    this.held.set(pair, [...(this.held.get(pair) ?? []).filter((w) => w !== way), way]);
-    this.left.set(pair, this.left.get(pair) === way ? 0 : way);
-    this.light(pair);
-  }
-
-  private release(pair: number, way: 1 | -1): void {
-    this.held.set(pair, (this.held.get(pair) ?? []).filter((w) => w !== way));
-    this.light(pair);
-  }
-
-  private light(pair: number): void {
-    const stays = this.blueprint?.parts.some((p) => p.kind === 'lever' && p.keys === pair && p.stays);
-    for (const way of [1, -1] as const) {
-      const on = this.held.get(pair)?.at(-1) === way || (stays && this.left.get(pair) === way);
-      this.buttons.get(`${pair} ${way}`)?.classList.toggle('down', on);
-    }
+    const key = code.slice(3);
+    return code.startsWith('Key') && keyPairs.some((p) => p.includes(key)) ? key : null;
   }
 
   private pad(pair: number): HTMLElement {
@@ -182,9 +205,9 @@ export class Drive {
       b.setAttribute('aria-label', `${letter}, ${way === 1 ? text.forwards : text.backwards}`);
       b.addEventListener('pointerdown', (e) => {
         b.setPointerCapture(e.pointerId);
-        this.press(pair, way);
+        this.keys!.press(letter);
       });
-      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(type, () => this.release(pair, way));
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(type, () => this.keys!.release(letter));
       b.addEventListener('contextmenu', (e) => e.preventDefault());
       // A click leaves the focus where it was, so Enter still brings the machine back.
       b.addEventListener('mousedown', (e) => e.preventDefault());
@@ -192,12 +215,12 @@ export class Drive {
       b.addEventListener('keydown', (e) => e.key === 'Enter' && e.repeat && e.preventDefault());
       b.addEventListener('click', (e) => {
         if (e.detail !== 0) return;
-        const held = this.held.get(pair)?.includes(way);
-        if (!held) this.press(pair, way);
+        const held = this.keys!.held(letter);
+        if (!held) this.keys!.press(letter);
         // A lever that stays needs no holding.
-        if (held || !this.blueprint?.parts.some((p) => p.kind === 'lever' && p.keys === pair && !p.stays)) this.release(pair, way);
+        if (held || !this.blueprint?.parts.some((p) => p.kind === 'lever' && p.keys === pair && !p.stays)) this.keys!.release(letter);
       });
-      this.buttons.set(`${pair} ${way}`, b);
+      this.buttons.set(letter, b);
       return b;
     });
     return el('div', { className: 'pad' }, on!, back!);

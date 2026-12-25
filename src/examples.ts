@@ -107,4 +107,5 @@ export const frog: Blueprint = {
     ]),
   ],
   cables: [[1, 2], [1, 3], [1, 4], [4, 5], [2, 8], [2, 10], [3, 12], [3, 14]],
+  code: 'while true do\n  hold("Q", "E")\n  wait(0.2)\n  hold("A", "D")\n  wait(0.6)\nend\n',
 };

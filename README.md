@@ -25,11 +25,25 @@ npm run build
 
 **Running.** Each lever has two keys, one above the other: the upper one is forwards. The car's left wheels are Q and A, its right wheels E and D. Click a motor or a piston to see its numbers. Enter turns the power on, and Enter or Esc brings the machine back.
 
+**Code.** The Code button beside Power on opens a few lines of [Lua](https://www.lua.org) that press the keys for you:
+
+```lua
+while true do
+  hold("Q", "E")   -- just these keys are down
+  wait(0.2)        -- for so many seconds
+  hold("A", "D")
+  wait(0.6)
+end
+```
+
+That is all of the frog's. Drive a machine by hand, come back, and the game writes your run down as code. While the code drives, a key you press yourself goes first.
+
 The machine is kept in the page's address, and Copy link at the bottom shares it. The browser also remembers the last one you built.
 
 ## How it works
 
 - `src/sim/` is the simulation: the grid, the parts, what holds what, where the power goes, and a world that runs it all with [Rapier](https://rapier.rs). It knows nothing about the screen, and the same machine with the same levers always does the same thing.
+- `src/script/` presses the levers' keys, for a hand or for the machine's code. Lua runs in WebAssembly with [wasmoon](https://github.com/ceifa/wasmoon), fetched only once a machine has code, and kept from everything but the keys.
 - `src/view/` draws it with Three.js and never changes it.
 - `src/ui/` is the bench where you build and the levers you drive with.
 - `src/examples.ts` holds the machines to take apart.

@@ -1,4 +1,5 @@
 import type { Gear, Kind } from '../sim/parts';
+import type { Fault } from '../script/lua';
 import type { Place } from '../sim/yard';
 
 type Names<K extends string> = Record<K, string>;
@@ -84,6 +85,31 @@ export interface Strings {
   slipped: string;
   /** Short of the distance to beat. */
   flown: (m: number, goal: number) => string;
+  code: string;
+  codeAbout: string;
+  hasCode: string;
+  codeKeys: (keys: string) => string;
+  /** Of a machine without levers. */
+  noKeys: string;
+  /** Writes the code that drives it as it was just driven, and what to do to get that. */
+  writeDown: string;
+  writeHint: string;
+  /** When it was too long to write all of it down. */
+  cutShort: string;
+  /** Back from the first run by hand. */
+  canWrite: string;
+  close: string;
+  /** While the code drives it. */
+  running: string;
+  /** While the machine waits for what runs its code. */
+  fetching: string;
+  stopCode: string;
+  /** Of code that ends without having pressed a key. */
+  idle: string;
+  noLua: string;
+  line: (n: number) => string;
+  /** Each is given the key or name that isn't there, or what Lua says. */
+  faults: Record<Fault['why'], (what: string) => string>;
   /** What a screen reader says of the 3D view. */
   stage: string;
   forwards: string;

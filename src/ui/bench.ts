@@ -1,5 +1,5 @@
 import type { Blueprint, Placed } from '../sim/blueprint';
-import { plug, takeOff } from '../sim/edit';
+import { plug, recode, takeOff } from '../sim/edit';
 import { keyPairs, MOST_CABLES, MOST_PARTS, nothing, weightOf } from '../sim/blueprint';
 import type { Spot, Way } from '../sim/build';
 import { gripsAt, movedTo, openFaces, waysFor, waysToPlace } from '../sim/build';
@@ -36,6 +36,8 @@ function arrow(name: string, path: string): HTMLButtonElement {
 export class Bench {
   readonly root = el('section', { className: 'bench' });
   readonly start = el('button', { className: 'go', type: 'button' }, text.start);
+  /** What is about going out: the power, and what the machine does by itself. */
+  readonly out = el('div', { className: 'out' }, this.start);
   /** Copies a link to the machine. */
   readonly link = el('button', { type: 'button' }, text.copyLink);
   readonly foot = el('footer', {}, el('p', { lang: 'en' }, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab')), this.link);
@@ -110,7 +112,7 @@ export class Bench {
       el('div', { className: 'samples' }, el('h2', {}, text.examplesTitle), ...samples),
       el('div', { className: 'corner' }, el('div', { className: 'edits' }, this.undoButton, this.redoButton, clear), this.road),
       el('div', { className: 'board' },
-        el('div', { className: 'above' }, el('div', { className: 'hint' }, this.options, this.note), this.start),
+        el('div', { className: 'above' }, el('div', { className: 'hint' }, this.options, this.note), this.out),
         el('div', { className: 'shelf' }, ...kinds.map((k) => this.item(k)), this.item('cable')),
         this.foot,
       ),
@@ -169,8 +171,18 @@ export class Bench {
       this.set(best);
       this.stage.goHome();
     });
+    if (done && best.code !== undefined) {
+      done.classList.add('code', 'on');
+      done.title = text.hasCode;
+    }
     root.lastElementChild!.replaceWith(done ?? el('p', {}, text.places[place].notYet));
     this.face(place);
+  }
+
+  /** Gives the machine other code. With `more`, undoing it undoes the change before as well. */
+  setCode(code: string, more: boolean): void {
+    if (more) this.show(recode(this.blueprint, code));
+    else this.set(recode(this.blueprint, code));
   }
 
   /** Puts everything down before the machine leaves. */
@@ -427,8 +439,8 @@ export class Bench {
       const used = new Set(this.blueprint.parts.map((o) => o.keys));
       p.keys = Math.max(0, keyPairs.findIndex((_, i) => !used.has(i)));
     }
-    const { parts: all, cables } = this.blueprint;
-    this.set({ v: 3, parts: [...all, p], cables });
+    const { parts: all } = this.blueprint;
+    this.set({ ...this.blueprint, parts: [...all, p] });
     this.select(all.length);
     this.latest = { spot, way, slide };
     // Until the pointer moves on, R and T move the part just put on.

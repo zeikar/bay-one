@@ -35,6 +35,14 @@ Nine and a cable: block, beam, plate, axle, wheel, motor, piston, battery, lever
 
 **A workshop, not a contraption game.** An earlier plan had parts tearing off a contraption on its way over a hill, and it started to feel like Bad Piggies. So there is no course to survive, and parts don't fall off for the fun of it.
 
+## Code
+
+**Code is a second pair of hands.** A machine can carry a few lines of Lua that press its keys: `hold` the keys that are down, `wait` so many seconds, and whatever Lua makes of those two. It can do nothing a hand can't, so what moves is still only what was built. A hand on a key goes before the code.
+
+**Nobody has to start from an empty page.** Drive a machine yourself, and the run can be written down as code that does exactly the same. Changing a number in it is the first step of learning to write it.
+
+The code is part of the blueprint, travels with the link, and knows no clock and no chance, so a machine with code does the same thing every time too. The lightest machine that did something may have code, and says so. Parts that tell the code what is going on, like an edge ahead or how far it leans, come next, if people write code for fun. Code never becomes the only way to do something.
+
 ## How deep the physics goes
 
 **Simulate only what a player can see and fix with a decision.** Everything below that is one number.

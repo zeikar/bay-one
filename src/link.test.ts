@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { car, frog, grabber, sweeper, walker } from './examples';
 import { fromLink, toLink } from './link';
 import type { Blueprint, Placed } from './sim/blueprint';
-import { bay, keyPairs, MOST_CABLES, MOST_PARTS, nothing, parseBlueprint } from './sim/blueprint';
+import { bay, keyPairs, MOST_CABLES, MOST_CODE, MOST_PARTS, nothing, parseBlueprint } from './sim/blueprint';
 import type { Gear } from './sim/parts';
 import { gears, kinds } from './sim/parts';
 
@@ -33,6 +33,20 @@ it('keeps the biggest machine short, in letters no app has to change', () => {
   expect(fromLink(toLink(big))).toEqual(big);
   expect(toLink(big).length).toBeLessThan(1400);
   expect(toLink(big)).toMatch(/^[\w.-]+$/);
+});
+
+it('carries code, in any letters, and never drops it when it is cut short', () => {
+  for (const code of ['x', 'hi', 'abc', frog.code!, '-- 개구리 🐸\nhold("Q")\n', '\uFEFFx', 'y'.repeat(MOST_CODE)]) {
+    const b: Blueprint = { ...car, code };
+    const link = toLink(b);
+    expect(fromLink(link)).toEqual(b);
+    expect(fromLink(encodeURIComponent(JSON.stringify(b)))).toEqual(b);
+    expect(link).toMatch(/^[\w.-]+$/);
+    for (let n = 0; n < Math.min(link.length, 400); n++) expect(fromLink(link.slice(0, n)), String(n)).toBeNull();
+  }
+  const [parts, cables] = toLink(car).split('.');
+  for (const bad of ['L', 'LA', 'L!!!!', 'L____', 'AAAA', '']) expect(fromLink(`${parts}.${cables}.${bad}.3`), bad).toBeNull();
+  expect(fromLink(toLink({ ...car, code: 'y'.repeat(MOST_CODE + 1) }))).toBeNull();
 });
 
 it('refuses a link that was cut short or made up', () => {

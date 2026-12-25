@@ -22,6 +22,7 @@ npm run build      # typecheck, then vite build
 ```text
 view, ui → sim
 ui → i18n → sim
+ui → script → sim
 ```
 
 - `src/sim/` imports nothing but itself and Rapier, uses no clock and no randomness, and names no machine (`src/architecture.test.ts` checks all three). It advances in fixed steps of `DT`.
@@ -36,6 +37,10 @@ ui → i18n → sim
 - The places outside are in `places` in `yard.ts`, each with its sizes. The bell stands in the yard only on a run it is picked for (`rim` in `world.ts`), because at its lowest it stops tall machines that get over the gap. It counts as rung when it moves, since untouched it hangs perfectly still. Contact events fired for parts that were still 16 mm away.
 - The ball stands in the yard only on a run with a distance to beat (`far` in `world.ts`). What touches it is told by its path, which nothing else bends: Rapier says how strongly a part pushed it, but often forgets the push of the ground when the ball bounces. A flight that beats the picked distance counts for every nearer one and every one it covers (`measure` in `main.ts`), or a good machine would have to hit the same ball ten times over.
 - After a hit the camera only moves over, without turning (`toSee` in `stage.ts`), just far enough to have the machine and the ball in the picture, and comes back once the ball is down.
+- Code only presses keys: `Keys` in `src/script/keys.ts` puts what the hands hold over what the code holds, lever by lever, and `position` is all the world gets of it. The world never sees Lua, so `src/sim/` keeps `code` in a blueprint without reading it.
+- `Drive.step` runs the code before every step of the world, with half a step added to the time, so that a `wait` ends on the step nearest to it. The tape is written in thousandths of a second, finer than `DT`, and played back it gives the very same run (`keys.test.ts`).
+- Code comes from strangers' links. `src/script/lua.ts` builds the few names it may use from nothing, and stops it by counting instructions: a hook that yields, which `pcall` couldn't catch, and no error. An instruction can still take long when it goes through long words or many arguments, so functions are given little, memory is short, and time spent is a last limit. Anything new in there (a sensor, a library) mustn't bring in the clock, chance, addresses in `tostring`, the order of `pairs`, or a C function that runs long without counting, as `math.max` of long words or string patterns do.
+- wasmoon fetches its wasm from unpkg.com unless it is given the address, so always give it. Lua and its wasm (about 150 KB) load once a machine has code or some is typed, and the machine stands still until then.
 - Every sound is a list of waves and noise in `src/ui/voices.ts`. Each kind has one voice, which the next of its kind takes over, and all motors share one hum: that keeps big machines from getting louder and louder. `knock` in `world.ts` only reads speeds, so it changes no run.
 - Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
 - A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes. Links are written short (`link.ts`): a new kind or gear goes at the end of its list there, and links that hold JSON still open.

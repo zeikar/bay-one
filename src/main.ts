@@ -6,12 +6,15 @@ import * as examples from './examples';
 import { language, text } from './i18n';
 import { fromLink, toLink } from './link';
 import { Records } from './records';
-import { parseBlueprint, weightOf } from './sim/blueprint';
+import { keysOf, writeDown } from './script/keys';
+import type { Lua } from './script/lua';
+import { MOST_CODE, parseBlueprint, weightOf } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
 import { DT, loadPhysics, World } from './sim/world';
 import { Bench } from './ui/bench';
 import { el, isTap } from './ui/dom';
 import { Drive } from './ui/drive';
+import { Editor } from './ui/editor';
 import { Sound } from './ui/sound';
 import type { Place } from './sim/yard';
 import { places } from './sim/yard';
@@ -35,6 +38,16 @@ function fromLastTime(): Blueprint | null {
 
 /** The blueprint in the page's address, so a reload keeps the machine and a link shares it. */
 const fromAddress = (): Blueprint | null => fromLink(location.hash.slice(1));
+
+/** How long a machine waits for Lua, in milliseconds. */
+const PATIENCE = 8000;
+let lua: Promise<Lua> | null = null;
+/** Lua is fetched once there is code. After a failure the next try starts over. */
+const fetchLua = (): Promise<Lua> =>
+  (lua ??= Promise.all([import('./script/lua'), import('wasmoon/dist/glue.wasm?url')]).then(([{ loadLua }, wasm]) => loadLua(wasm.default)).catch((error: unknown) => {
+    lua = null;
+    throw error;
+  }));
 
 function openStage(canvas: HTMLCanvasElement): Stage | null {
   try {
@@ -62,6 +75,9 @@ async function open(): Promise<void> {
   let main = 0;
   let door = 0;
   let owed = 0;
+  /** The machine stands still until its code is there. */
+  let waiting = false;
+  let told = false;
   let lastFocus: Element | null = null;
   let saving = 0;
   /** Where to go on the next time out, at each place that was done this time. */
@@ -93,6 +109,7 @@ async function open(): Promise<void> {
     clearTimeout(saving);
     saving = setTimeout(save, 200);
     stage.showBuild(b);
+    editor.show(b);
     bench.start.disabled = bench.link.disabled = b.parts.length === 0;
   }, () => saving && save(), records, (place, size) => {
     stage.outside.setSize(place, places[place][size]!, records[place].at(size) !== null);
@@ -101,7 +118,12 @@ async function open(): Promise<void> {
   });
   bench.start.disabled = bench.link.disabled = blueprint.parts.length === 0;
   bench.foot.append(sound.button);
-  ui.append(bench.root);
+  const editor = new Editor((code, more) => bench.setCode(code, more), fetchLua);
+  editor.show(blueprint);
+  bench.out.prepend(editor.button);
+  // Or going out with it would have to wait. What goes wrong is told then.
+  if (blueprint.code) fetchLua().catch(() => {});
+  ui.append(bench.root, editor.root);
   if (linked && !fromAddress()) bench.say(text.badBlueprint);
 
   const cover = new ResizeObserver(() => stage.setCovered(bench.root.inert ? 0 : bench.board.offsetHeight));
@@ -113,7 +135,7 @@ async function open(): Promise<void> {
     stage!.showBuild(blueprint);
     const rim = bench.place === 'bell' ? places.bell[bench.size.bell]! : null;
     const far = bench.place === 'ball' ? places.ball[bench.size.ball]! : null;
-    world = new World(blueprint, places.gap[bench.size.gap], rim, far);
+    const going = (world = new World(blueprint, places.gap[bench.size.gap], rim, far));
     sound.voices?.play('power');
     sound.voices?.play('door');
     next = [];
@@ -125,7 +147,18 @@ async function open(): Promise<void> {
     canvas.blur();
     // Hidden rather than removed, which would scroll the shelf back to its start.
     bench.root.inert = true;
-    drive.prepare(blueprint, bench.place !== 'gap');
+    drive.prepare(blueprint, bench.place !== 'gap', () => going.seconds);
+    const { code } = blueprint;
+    waiting = code !== undefined;
+    if (code !== undefined) {
+      const keys = keysOf(blueprint);
+      // The connection may just hang. Lua that comes later is there for the next run.
+      const late = new Promise<never>((_, no) => setTimeout(no, PATIENCE));
+      setTimeout(() => world === going && waiting && drive.tell('fetching', text.fetching), 500);
+      Promise.race([fetchLua(), late]).then((l) => world === going && drive.begin(l.start(code, keys)), () => world === going && drive.tell('noLua', text.noLua)).finally(() => {
+        if (world === going) waiting = false;
+      });
+    }
     drive.corner.append(sound.button);
     ui.append(drive.root);
     stage!.setCovered(0);
@@ -168,6 +201,7 @@ async function open(): Promise<void> {
     bench.face(picked);
     world.free();
     world = null;
+    drive.end();
     sound.voices?.still();
     sound.voices?.play('noPower');
     door = 0;
@@ -179,6 +213,13 @@ async function open(): Promise<void> {
     stage!.garage.openDoor(0);
     stage!.showBuild(blueprint);
     stage!.comeBack();
+    const { touched, tape } = drive.keys!;
+    const written = touched ? writeDown(tape, MOST_CODE) : null;
+    if (written === null) return;
+    editor.offer(written);
+    if (told || blueprint.code) return;
+    bench.say(text.canWrite);
+    told = true;
   }
 
   bench.link.addEventListener('click', () => {
@@ -219,9 +260,10 @@ async function open(): Promise<void> {
       if (door < 1) {
         door = Math.min(1, door + dt / DOOR_SECONDS);
         stage!.garage.openDoor(door);
-      } else {
+      } else if (!waiting) {
         for (owed += dt; owed >= DT; owed -= DT) {
           const { flown } = world;
+          drive.step(world.seconds);
           world.step(drive.position);
           sound.voices?.listen(world);
           if (world.flown > flown) measure(world.flown);

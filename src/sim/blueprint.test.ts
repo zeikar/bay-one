@@ -23,6 +23,8 @@ it.each<[string, string]>([
   ['too many cables', JSON.stringify({ ...car, cables: Array(1000).fill([1, 2]) })],
   ['a cable to nowhere', JSON.stringify({ ...car, cables: [[1, 99]] })],
   ['a cable on a plate', JSON.stringify({ ...car, cables: [[0, 1]] })],
+  ['code that is no text', JSON.stringify({ ...car, code: 1 })],
+  ['too much code', JSON.stringify({ ...car, code: 'x'.repeat(10_000) })],
   ['a cable to itself', JSON.stringify({ ...car, cables: [[1, 1]] })],
 ])('refuses %s', (_, json) => {
   expect(parseBlueprint(json)).toBeNull();

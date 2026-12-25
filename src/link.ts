@@ -2,8 +2,8 @@ import type { Blueprint, Placed } from './sim/blueprint';
 import { keyPairs, parseBlueprint } from './sim/blueprint';
 import type { Gear, Kind } from './sim/parts';
 
-// A machine in letters a chat app leaves alone: five for each part, three for each cable, and the way it is written,
-// which comes last so that a link cut short can't be read as a smaller machine.
+// A machine in letters a chat app leaves alone: five for each part, three for each cable, its code if it has any, and
+// the way it is written, which comes last so that a link cut short can't be read as a smaller machine.
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const VERSION = '3';
@@ -40,16 +40,44 @@ function unpack(n: number): object {
   return { kind, at: [bits(0, 6) - MIDDLE, bits(12, 5), bits(6, 6) - MIDDLE], turn: bits(17, 5), ...own };
 }
 
+/** Goes before the code, so that its own first letter can't be taken for the version in a link cut short. */
+const CODE = 'L';
+
+/** Three bytes in four letters. */
+function writeCode(code: string): string {
+  const bytes = [...new TextEncoder().encode(code)];
+  return Array.from({ length: Math.ceil(bytes.length / 3) }, (_, i) => {
+    const some = bytes.slice(i * 3, i * 3 + 3);
+    return write(some.reduce((sum, b, k) => sum | (b << (8 * k)), 0), some.length + 1);
+  }).join('');
+}
+
+function readCode(words: string): string | null {
+  const bytes: number[] = [];
+  for (let i = 0; i < words.length; i += 4) {
+    const some = words.slice(i, i + 4);
+    const n = read(some, some.length)?.[0];
+    if (n === undefined) return null;
+    for (let k = 0; k < some.length - 1; k++) bytes.push((n >> (8 * k)) & 255);
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(new Uint8Array(bytes));
+  } catch {
+    return null;
+  }
+}
+
 /** What comes after the # in a link to this machine. */
 export const toLink = (b: Blueprint): string =>
-  [b.parts.map((p) => write(pack(p), 5)).join(''), b.cables.map(([from, to]) => write(from | (to << 9), 3)).join(''), VERSION].join('.');
+  [b.parts.map((p) => write(pack(p), 5)).join(''), b.cables.map(([from, to]) => write(from | (to << 9), 3)).join(''), ...(b.code ? [CODE + writeCode(b.code)] : []), VERSION].join('.');
 
 /** The machine in a link, also in one from when they held the whole blueprint. */
 export function fromLink(hash: string): Blueprint | null {
-  const [parts, cables, version, ...more] = hash.split('.');
-  if (version === VERSION && more.length === 0) {
+  const [parts, cables, ...rest] = hash.split('.');
+  const written = rest.length === 2 && rest[0]!.startsWith(CODE) ? readCode(rest[0]!.slice(CODE.length)) : '';
+  if (rest.at(-1) === VERSION && (rest.length === 1 || written)) {
     const [all, joined] = [read(parts!, 5), read(cables!, 3)];
-    return all && joined && parseBlueprint(JSON.stringify({ v: 3, parts: all.map(unpack), cables: joined.map((n) => [n & 511, n >> 9]) }));
+    return all && joined && parseBlueprint(JSON.stringify({ v: 3, parts: all.map(unpack), cables: joined.map((n) => [n & 511, n >> 9]), ...(written ? { code: written } : {}) }));
   }
   try {
     return parseBlueprint(decodeURIComponent(hash));

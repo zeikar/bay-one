@@ -23,6 +23,8 @@ export interface Blueprint {
   parts: Placed[];
   /** Pairs of places in `parts`. */
   cables: [number, number][];
+  /** Lua that works its levers. Nothing here reads it. Left out when there is none. */
+  code?: string;
 }
 
 export const nothing: Blueprint = { v: 3, parts: [], cables: [] };
@@ -37,6 +39,8 @@ export const keyPairs = ['QA', 'WS', 'ED', 'RF'] as const;
 export const bay = { x: 11, y: 13, z: 9 };
 export const MOST_PARTS = 150;
 export const MOST_CABLES = 200;
+/** In letters. */
+export const MOST_CODE = 4000;
 
 export const cellsOf = (p: Placed): Vec[] => parts[p.kind].cells.map((c) => add(p.at, rotate(p.turn, c)));
 
@@ -74,6 +78,7 @@ export function parseBlueprint(json: string): Blueprint | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const b = raw as Record<string, unknown>;
   if (b.v !== 3 || !Array.isArray(b.parts) || !Array.isArray(b.cables) || b.parts.length > MOST_PARTS || b.cables.length > MOST_CABLES) return null;
+  if (b.code !== undefined && (typeof b.code !== 'string' || b.code.length > MOST_CODE)) return null;
   const all = b.parts.map(parsePart);
   if (all.includes(null)) return null;
   const placed = all as Placed[];
@@ -86,5 +91,5 @@ export function parseBlueprint(json: string): Blueprint | null {
     const pair: [number, number] = [Math.min(c[0], c[1]), Math.max(c[0], c[1])];
     cables.set(pair.join(), pair);
   }
-  return { v: 3, parts: placed, cables: [...cables.values()] };
+  return { v: 3, parts: placed, cables: [...cables.values()], ...(b.code ? { code: (b.code as string).replace(/\r\n?/g, '\n') } : {}) };
 }

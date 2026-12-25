@@ -4,10 +4,15 @@ import type { Blueprint } from './blueprint';
 export function takeOff(b: Blueprint, part: number): Blueprint {
   const move = (n: number): number => (n > part ? n - 1 : n);
   return {
-    v: 3,
+    ...b,
     parts: b.parts.filter((_, i) => i !== part),
     cables: b.cables.filter((c) => !c.includes(part)).map(([i, j]) => [move(i), move(j)]),
   };
+}
+
+/** The machine with other code, or with none. */
+export function recode({ code: _, ...b }: Blueprint, code: string): Blueprint {
+  return code === '' ? b : { ...b, code };
 }
 
 /** Joins two parts with a cable, or takes out the one that joins them already. */

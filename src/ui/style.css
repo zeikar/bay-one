@@ -97,8 +97,27 @@ button {
   pointer-events: auto;
 }
 
-.above .go {
+.out {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* A light that is on when the machine has code. */
+.code::after {
+  content: '';
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-left: 0.45rem;
+  border-radius: 50%;
+  background: rgb(23 56 42 / 0.2);
+}
+
+.code.on::after {
+  background: #2f9a5f;
+  box-shadow: 0 0 0 3px rgb(47 154 95 / 0.25);
 }
 
 .go:disabled {
@@ -387,6 +406,82 @@ button {
   outline-offset: -6px;
 }
 
+/* Where code is written */
+
+.editor {
+  width: min(34rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: 1rem 1.2rem 1.2rem;
+  border: 0;
+  border-radius: 10px;
+  background: var(--paper);
+  color: inherit;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.editor[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.editor::backdrop {
+  background: rgb(23 56 42 / 0.45);
+}
+
+.editor h2 {
+  font-family: 'Do Hyeon', sans-serif;
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.editor p {
+  font-size: 0.9375rem;
+}
+
+/* A phone zooms in on letters smaller than 16 px. */
+.editor textarea {
+  flex: 1 1 auto;
+  min-height: 5rem;
+  padding: 0.7rem 0.8rem;
+  border: 2px solid var(--green-dark);
+  border-radius: 6px;
+  background: #fffdf6;
+  color: inherit;
+  font: 1rem/1.5 ui-monospace, Menlo, Consolas, monospace;
+  tab-size: 2;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.editor .wrong {
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+
+.editor .wrong:empty {
+  display: none;
+}
+
+.editor .row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.editor .row > :last-child {
+  margin-left: auto;
+  flex: none;
+}
+
+.editor .plain {
+  background: var(--green);
+}
+
 /* Out in the yard */
 
 .gauges {
@@ -554,8 +649,11 @@ button {
     gap: 0.5rem;
   }
 
-  .above .go {
+  .out {
     align-self: flex-end;
+  }
+
+  .above .go {
     font-size: 1.5rem;
   }
 
@@ -715,11 +813,6 @@ button {
     line-height: 1.3;
   }
 
-  /* So that what a part offers ends before the road. */
-  .details:not(:empty) {
-    margin-right: 4.2rem;
-  }
-
   .road .plain,
   .road p {
     padding-block: 0.2rem;
@@ -740,6 +833,28 @@ button {
 
   .pads {
     justify-content: space-between;
+  }
+
+  /* As much of the code as there is room for. */
+  .editor {
+    padding: 0.6rem 0.9rem 0.7rem;
+  }
+
+  .editor[open] {
+    gap: 0.35rem;
+  }
+
+  .editor h2 {
+    display: none;
+  }
+
+  .editor p {
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  .editor textarea {
+    padding-block: 0.4rem;
   }
 }
 
