@@ -21,12 +21,14 @@ it('holds keys and waits, to the step', () => {
   expect(play('local a, b = math.modf(2.5) if a == 2 and b == 0.5 and math.max(1, 3, 2) == 3 and tonumber("10", 2) == 2 and math.pi > 3 then hold("Q") end').held).toEqual(['0 Q']);
   // Many short waits don't add up to a long one.
   expect(play('for i = 1, 500 do wait(0.001) end hold("Q")').held).toEqual(['120 Q']);
+  // One that comes to nothing is still a wait.
+  expect(play('for i = 1, 300 do wait(0) end hold("Q")').held).toEqual(['300 Q']);
+  expect(play('while true do wait(0.00001) end').fault).toBeNull();
 });
 
 it.each<[string, string, Fault['why'], number | null, string]>([
   ['a loop that never waits', 'while true do end', 'busy', 1, ''],
   ['one that asks for keys for ever', '\nwhile true do hold("Q") end', 'busy', 2, ''],
-  ['one that waits for nothing', 'while true do wait(0) end', 'busy', 1, ''],
   ['one that only does sums', '\nlocal x = 5\nwhile true do x = math.max(-1, math.min(1, x)) end', 'busy', 3, ''],
   ['one that only goes through a table', '\nlocal t = {a = 1, b = 2}\nwhile true do for k in pairs(t) do t[k] = 1 end end', 'busy', 3, ''],
   ['one that keeps going a little too long', 'while true do for i = 1, 2000 do end wait(1 / 240) end', 'busy', 1, ''],
@@ -92,4 +94,21 @@ describe('someone else’s code', () => {
     expect(play('hold = nil wait = nil math.floor = nil leftover = 1').fault).toBeNull();
     expect(play('if leftover == nil and math.floor(1.5) == 1 then hold("Q") wait(0.1) end').held).toEqual(['0 Q']);
   });
+});
+
+it('is told how far an eye sees, whenever it asks', () => {
+  const see = (code: string, eyes = [1, 3]): { held: string[]; fault: Fault | null } => {
+    const script = lua.start(code, ['Q'], eyes);
+    const held: string[] = [];
+    for (let i = 0; i < 240 && !script.done; i++) script.run((i + 0.5) / 240, (now) => held.push(`${i} ${now.join('')}`), (n) => n - i / 240);
+    const { fault } = script;
+    script.close();
+    return { held, fault };
+  };
+  expect(see('while look(1) > 0.5 do wait(1/240) end hold("Q")')).toEqual({ held: ['120 Q'], fault: null });
+  expect(see('if look(3) == 3 and look(3) > look(1) then hold("Q") end').held).toEqual(['0 Q']);
+  expect(see('local f = look\nhold("Q")\nf(2)').fault).toEqual({ why: 'eye', line: 3, what: '2' });
+  for (const bad of ['look()', 'look("1")', 'look({})', 'look(nil)']) expect(see(bad).fault, bad).toEqual({ why: 'eye', line: 1, what: '' });
+  expect(see('look(1)', []).fault).toEqual({ why: 'eye', line: 1, what: '1' });
+  expect(see('while look(1) > 0 do end').fault).toMatchObject({ why: 'busy', line: 1 });
 });

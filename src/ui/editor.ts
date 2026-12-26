@@ -1,7 +1,8 @@
 import type { Written } from '../script/keys';
-import { keysOf } from '../script/keys';
+import { eyesOf, keysOf } from '../script/keys';
 import type { Blueprint } from '../sim/blueprint';
 import { MOST_CODE } from '../sim/blueprint';
+import { eye } from '../sim/parts';
 import { DT } from '../sim/world';
 import { text } from '../i18n';
 import type { Fault, Lua } from '../script/lua';
@@ -15,15 +16,27 @@ const LONGEST = 60;
 
 export const wordsFor = ({ why, line, what }: Fault): string => [...(line === null ? [] : [text.line(line)]), text.faults[why](what)].join(' ');
 
-/** What is wrong with a machine's code, or nothing. It can be tried without the machine, because it doesn't know anything about it. */
-function tryOut(lua: Lua, code: string, keys: string[]): string {
-  const script = lua.start(code, keys);
-  const start = performance.now();
-  let pressed = false;
-  for (let t = 0; t <= TRIED && !script.done && performance.now() - start < LONGEST; t += DT) script.run(t, (held) => (pressed ||= held.length > 0));
-  const { fault, done } = script;
-  script.close();
-  return fault ? wordsFor(fault) : done && !pressed ? text.idle : '';
+/** What is wrong with a machine's code, or nothing. It is tried without the machine, once with nothing before its eyes and once with something right there. */
+function tryOut(lua: Lua, code: string, b: Blueprint): string {
+  const keys = keysOf(b);
+  const eyes = eyesOf(b);
+  const tries = (eyes.length > 0 ? [eye.range, 0] : [0]).map((seen) => {
+    const script = lua.start(code, keys, eyes);
+    const start = performance.now();
+    let pressed = false;
+    const looked = new Set<number>();
+    for (let t = 0; t <= TRIED && !script.done && performance.now() - start < LONGEST; t += DT) script.run(t, (held) => (pressed ||= held.length > 0), () => {
+      looked.add(t);
+      return seen;
+    });
+    const { fault, done } = script;
+    script.close();
+    return { fault, once: done && looked.size === 1, idle: done && !pressed };
+  });
+  const fault = tries.find((t) => t.fault)?.fault;
+  if (fault) return wordsFor(fault);
+  if (tries.every((t) => t.once)) return text.once;
+  return tries.every((t) => t.idle) ? text.idle : '';
 }
 
 /** Phones and word processors turn quotes and dashes into others that Lua doesn't know. */
@@ -34,6 +47,7 @@ export class Editor {
   readonly button = el('button', { className: 'plain code', type: 'button' }, text.code);
   private readonly area = el('textarea', { spellcheck: false, autocapitalize: 'off', rows: 12, maxLength: MOST_CODE, placeholder: 'while true do\n  hold("Q", "E")\n  wait(0.5)\n  hold()\n  wait(0.5)\nend' });
   private readonly keys = el('p');
+  private readonly eyes = el('p');
   private readonly wrong = el('p', { className: 'wrong' });
   private readonly hint = el('p', {}, text.writeHint);
   private readonly write = el('button', { className: 'plain', type: 'button' }, text.writeDown);
@@ -51,7 +65,7 @@ export class Editor {
     this.area.setAttribute('aria-label', text.code);
     this.area.setAttribute('autocorrect', 'off');
     this.root.setAttribute('aria-label', text.code);
-    this.root.append(el('h2', {}, text.code), el('p', { className: 'about' }, text.codeAbout), this.keys, this.area, this.wrong, el('div', { className: 'row' }, this.write, this.hint, close));
+    this.root.append(el('h2', {}, text.code), el('p', { className: 'about' }, text.codeAbout), this.keys, this.eyes, this.area, this.wrong, el('div', { className: 'row' }, this.write, this.hint, close));
 
     // Outside of here the same keys turn parts, take them off and raise the power.
     this.root.addEventListener('keydown', (e) => e.stopPropagation());
@@ -109,6 +123,9 @@ export class Editor {
     const keys = keysOf(this.blueprint!);
     this.area.value = this.blueprint!.code ?? '';
     this.keys.textContent = keys.length > 0 ? text.codeKeys(keys.join(' ')) : text.noKeys;
+    const eyes = eyesOf(this.blueprint!);
+    this.eyes.textContent = text.codeEyes(eyes.map((n) => `look(${n})`).join(', '), eye.range);
+    this.eyes.hidden = eyes.length === 0;
     this.write.hidden = this.driven === null;
     this.hint.hidden = !this.write.hidden || keys.length === 0;
     this.wrong.textContent = '';
@@ -137,7 +154,7 @@ export class Editor {
     let words = '';
     if (code.trim() !== '') {
       try {
-        words = tryOut(await this.lua(), code, keysOf(this.blueprint!));
+        words = tryOut(await this.lua(), code, this.blueprint!);
       } catch {
         words = text.noLua;
       }

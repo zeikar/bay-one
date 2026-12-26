@@ -1,7 +1,7 @@
 import type { Vec } from './grid';
 import { add, key, rotate } from './grid';
 import type { Gear, Kind } from './parts';
-import { gears, parts } from './parts';
+import { eye, gears, parts } from './parts';
 
 export interface Placed {
   kind: Kind;
@@ -15,6 +15,10 @@ export interface Placed {
   /** A lever's pair of keys, and whether it stays where it is put. */
   keys?: number;
   stays?: boolean;
+  /** An eye's number, from 0, which of `eye.near` it goes by, and whether it lets power through when there is nothing so near. */
+  number?: number;
+  near?: number;
+  clear?: boolean;
 }
 
 /** A machine, as it is saved and shared. */
@@ -56,7 +60,7 @@ const whole = (n: unknown, below: number): n is number => Number.isInteger(n) &&
 
 function parsePart(raw: unknown): Placed | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { kind, at, turn, gear, reversed, keys, stays } = raw as Record<string, unknown>;
+  const { kind, at, turn, gear, reversed, keys, stays, number, near, clear } = raw as Record<string, unknown>;
   if (!has(parts, kind) || !whole(turn, 24)) return null;
   if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isInteger)) return null;
   const p: Placed = { kind: kind as Kind, at: [at[0], at[1], at[2]], turn };
@@ -64,6 +68,7 @@ function parsePart(raw: unknown): Placed | null {
   if (p.kind === 'motor') return { ...p, gear: has(gears, gear) ? (gear as Gear) : 'middle', reversed: reversed === true };
   if (p.kind === 'piston') return { ...p, reversed: reversed === true };
   if (p.kind === 'lever') return { ...p, keys: whole(keys, keyPairs.length) ? keys : 0, stays: stays === true };
+  if (p.kind === 'eye') return { ...p, number: whole(number, eye.numbers) ? number : 0, near: whole(near, eye.near.length) ? near : 0, clear: clear === true };
   return p;
 }
 

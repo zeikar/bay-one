@@ -50,6 +50,12 @@ describe('a lever', () => {
     expect([...both(0, 1).braked]).toEqual([3]);
   });
 
+  it('and an eye after it both have to let power through', () => {
+    const both = (lever: Position, eye: Position): ReturnType<typeof trace> => wire(['battery', 'lever', 'eye', 'motor'], [[0, 1], [1, 2], [2, 3]], { 1: lever, 2: eye });
+    expect(both(-1, 1).feeds[0]!.motors).toEqual([{ part: 3, sign: -1 }]);
+    expect([...both(1, 0).braked]).toEqual([3]);
+  });
+
   it('beside another feeds the same motor, and shorts when they disagree', () => {
     const pair = (a: Position, b: Position): ReturnType<typeof trace> => wire(['battery', 'lever', 'lever', 'motor'], [[0, 1], [0, 2], [1, 3], [2, 3]], { 1: a, 2: b });
     for (const [a, b] of [[1, 0], [0, 1], [1, 1]] as const) expect(pair(a, b).feeds[0]).toMatchObject({ motors: [{ part: 3, sign: 1 }], shorted: false });

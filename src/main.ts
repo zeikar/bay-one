@@ -6,7 +6,7 @@ import * as examples from './examples';
 import { language, text } from './i18n';
 import { fromLink, toLink } from './link';
 import { Records } from './records';
-import { keysOf, writeDown } from './script/keys';
+import { eyesOf, keysOf, writeDown } from './script/keys';
 import type { Lua } from './script/lua';
 import { MOST_CODE, parseBlueprint, weightOf } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
@@ -147,15 +147,15 @@ async function open(): Promise<void> {
     canvas.blur();
     // Hidden rather than removed, which would scroll the shelf back to its start.
     bench.root.inert = true;
-    drive.prepare(blueprint, bench.place !== 'gap', () => going.seconds);
+    drive.prepare(blueprint, bench.place !== 'gap', () => going.seconds, (n) => going.look(n - 1));
     const { code } = blueprint;
     waiting = code !== undefined;
     if (code !== undefined) {
-      const keys = keysOf(blueprint);
+      const [keys, eyes] = [keysOf(blueprint), eyesOf(blueprint)];
       // The connection may just hang. Lua that comes later is there for the next run.
       const late = new Promise<never>((_, no) => setTimeout(no, PATIENCE));
       setTimeout(() => world === going && waiting && drive.tell('fetching', text.fetching), 500);
-      Promise.race([fetchLua(), late]).then((l) => world === going && drive.begin(l.start(code, keys)), () => world === going && drive.tell('noLua', text.noLua)).finally(() => {
+      Promise.race([fetchLua(), late]).then((l) => world === going && drive.begin(l.start(code, keys, eyes)), () => world === going && drive.tell('noLua', text.noLua)).finally(() => {
         if (world === going) waiting = false;
       });
     }

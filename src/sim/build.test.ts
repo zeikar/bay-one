@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { car, frog, grabber, sweeper, walker } from '../examples';
+import { car, frog, grabber, rover, sweeper, walker } from '../examples';
 import type { Placed } from './blueprint';
 import { canStand, contacts, movedTo, openFaces, pick, STAND, waysFor, waysToPlace } from './build';
 import type { Vec } from './grid';
@@ -62,6 +62,13 @@ describe('putting a part on', () => {
     expect(flat!.map((p) => p.at[0])).toEqual([0, 1, -1, 2, -2].map((n) => expect.closeTo(n)));
   });
 
+  it('has an eye look away from what holds it, or else down, and holds nothing in front of it', () => {
+    const [first, second] = waysToPlace([block([0, 5, 0])], 'eye', [1, 5, 0], [1, 0, 0]);
+    expect(turns[first![0]!.turn]!.y).toEqual([1, 0, 0]);
+    expect(turns[second![0]!.turn]!.y.map((n) => n + 0)).toEqual([0, -1, 0]);
+    expect(contacts([{ kind: 'eye', at: [0, 1, 0], turn: 0 }, block([0, 2, 0]), block([1, 1, 0])]).map((c) => c.b)).toEqual([2]);
+  });
+
   it('puts nothing on a stand that is folded away', () => {
     const below: Placed = { kind: 'wheel', at: [0, 1, 0], turn: 0 };
     expect(canStand([], block(STAND))).toBe(true);
@@ -79,7 +86,7 @@ describe('putting a part on', () => {
     expect(waysToPlace([wheel], 'block', [2, 3, 0], [1, 0, 0])).toHaveLength(0);
   });
 
-  it.each([['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper], ['frog', frog]])('could have built the %s part by part', (_, b) => {
+  it.each([['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper], ['frog', frog], ['rover', rover]])('could have built the %s part by part', (_, b) => {
     // Whatever order it takes, every part finds something already there to hold it.
     let left = [...b.parts];
     const built: Placed[] = [];

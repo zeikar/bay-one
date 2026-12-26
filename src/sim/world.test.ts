@@ -6,7 +6,7 @@ import { parseBlueprint, weightOf } from './blueprint';
 import { waysToPlace } from './build';
 import type { Vec } from './grid';
 import { spin, turns } from './grid';
-import { battery as cell, CELL, gears, motor as spec, piston as stem } from './parts';
+import { battery as cell, CELL, eye as sight, gears, motor as spec, piston as stem } from './parts';
 import type { Position } from './power';
 import { DT, loadPhysics, World } from './world';
 import { ball, crates, distances, gaps, groundAt, HALF_WIDTH, heights } from './yard';
@@ -780,5 +780,69 @@ describe('a piston', () => {
       expect(w.middle(5)[0]).toBeGreaterThan(z[0]);
       expect(w.middle(5)[0] - w.middle(0)[0] - (z[0] - a[0])).toBeCloseTo(w.reach[3]!, 2);
     });
+  });
+});
+
+describe('an eye', () => {
+  const FRONT = at([0, -1, 0], [1, 0, 0]);
+  const DOWN = at([1, 0, 0], [0, -1, 0]);
+  const eye = (cell: Vec, turn: number, more: Partial<Placed> = {}): Placed => ({ kind: 'eye', at: cell, turn, number: 0, near: 0, clear: false, ...more });
+  /** The car with an eye between its battery and its levers. */
+  const seeing = (e: Placed): Blueprint => machine([...car.parts, e], [[1, 12], [12, LEFT], [12, RIGHT], ...car.cables.slice(2)]);
+
+  it('sees how far things are from its lens, from the very start, and no farther than it can', () => {
+    const w = new World(machine([{ kind: 'block', at: [0, 0, 0], turn: 0 }, eye([0, 1, 0], 0), eye([0, 0, -1], at([1, 0, 0], [0, 0, -1])), eye([1, 0, 0], FRONT, { number: 1 })]));
+    const check = (): void => {
+      expect(w.sees[1]).toBe(sight.range);
+      expect(w.sees[2]).toBeCloseTo(3 - 0.1 - 0.3, 1);
+      expect(w.look(0)).toBe(w.sees[2]);
+      expect(w.look(1)).toBe(sight.range);
+      expect(w.look(3)).toBe(sight.range);
+    };
+    check();
+    while (w.seconds < 0.5) w.step(() => 0);
+    check();
+    w.free();
+  });
+
+  it('sees the ground it stands on', () => {
+    const w = new World(machine([eye([0, 0, 0], DOWN), { kind: 'block', at: [0, 1, 0], turn: 0 }]));
+    for (let i = 0; i < 240; i++) {
+      expect(w.sees[0]).toBeLessThan(0.02);
+      w.step(() => 0);
+    }
+    w.free();
+  });
+
+  it('sees the machine’s own parts too, but not itself', () => {
+    const w = new World(machine([{ kind: 'beam', at: [0, 0, 0], turn: 0 }, eye([-2, 1, 0], FRONT), { kind: 'block', at: [2, 1, 0], turn: 0 }]));
+    expect(w.sees[1]).toBeCloseTo(3 * CELL, 1);
+    w.free();
+  });
+
+  it('stops a car at the gap with no code, if it looks far enough ahead for how fast that goes', () => {
+    const ends = (x: number): Vec => {
+      const b = seeing(eye([x, 3, 0], DOWN));
+      const w = new World({ ...b, parts: [...b.parts, ...Array.from({ length: x - 3 }, (_, i): Placed => ({ kind: 'block', at: [3 + i, 3, 0], turn: 0 }))] }, 2);
+      while (w.seconds < 8) w.step((i) => (i === LEFT || i === RIGHT ? 1 : 0));
+      const end = w.middle(0);
+      w.free();
+      return end;
+    };
+    const [x, y] = ends(4);
+    expect(x).toBeGreaterThan(8);
+    expect(x).toBeLessThan(9.4);
+    expect(y).toBeGreaterThan(0.6);
+    expect(ends(3)[1]).toBeLessThan(0.4);
+    run(seeing(eye([3, 3, 0], DOWN, { clear: true })), 1, { [LEFT]: 1, [RIGHT]: 1 }, (v) => expect(v.middle(0)[0]).toBeCloseTo(-3.4, 1));
+  });
+
+  it('stops it before the ball as well, when it lets power through only while the way is clear', () => {
+    const w = new World(seeing(eye([3, 3, 0], FRONT, { near: 2, clear: true })), gaps[0], null, distances[0]);
+    while (w.seconds < 5) w.step((i) => (i === LEFT || i === RIGHT ? 1 : 0));
+    expect(w.middle(0)[0]).toBeGreaterThan(0);
+    expect(w.struckAt).toBeNull();
+    expect(w.flown).toBe(0);
+    w.free();
   });
 });

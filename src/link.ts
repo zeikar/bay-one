@@ -7,8 +7,8 @@ import type { Gear, Kind } from './sim/parts';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const VERSION = '3';
-/** Links are out there, so these only ever grow at the end. */
-const KINDS: Kind[] = ['block', 'beam', 'plate', 'axle', 'wheel', 'motor', 'battery', 'lever', 'piston'];
+/** Links are out there, so these only ever grow at the end. An eye has one place for each distance it can go by, for there is no room for that among its choices. */
+const KINDS: Kind[] = ['block', 'beam', 'plate', 'axle', 'wheel', 'motor', 'battery', 'lever', 'piston', 'eye', 'eye', 'eye'];
 const GEARS: Gear[] = ['fast', 'middle', 'strong', 'holding'];
 /** The middle of the bay, so that no cell is below 0. */
 const MIDDLE = 32;
@@ -27,16 +27,17 @@ function choices(p: Placed): number {
   if (p.kind === 'motor') return GEARS.indexOf(p.gear ?? 'middle') * 2 + Number(p.reversed ?? false);
   if (p.kind === 'piston') return Number(p.reversed ?? false);
   if (p.kind === 'lever') return (p.keys ?? 0) * 2 + Number(p.stays ?? false);
+  if (p.kind === 'eye') return (p.number ?? 0) * 2 + Number(p.clear ?? false);
   return 0;
 }
 
 const pack = (p: Placed): number =>
-  (p.at[0] + MIDDLE) | ((p.at[2] + MIDDLE) << 6) | (p.at[1] << 12) | (p.turn << 17) | (choices(p) << 22) | (KINDS.indexOf(p.kind) << 25);
+  (p.at[0] + MIDDLE) | ((p.at[2] + MIDDLE) << 6) | (p.at[1] << 12) | (p.turn << 17) | (choices(p) << 22) | ((KINDS.indexOf(p.kind) + (p.near ?? 0)) << 25);
 
 function unpack(n: number): object {
   const bits = (from: number, count: number): number => (n >> from) & ((1 << count) - 1);
   const [kind, choice, second] = [KINDS[bits(25, 5)], bits(23, 2), bits(22, 1) === 1];
-  const own = kind === 'motor' ? { gear: GEARS[choice], reversed: second } : kind === 'piston' ? { reversed: second } : kind === 'lever' ? { keys: choice % keyPairs.length, stays: second } : {};
+  const own = kind === 'motor' ? { gear: GEARS[choice], reversed: second } : kind === 'piston' ? { reversed: second } : kind === 'lever' ? { keys: choice % keyPairs.length, stays: second } : kind === 'eye' ? { number: choice, near: bits(25, 5) - KINDS.indexOf('eye'), clear: second } : {};
   return { kind, at: [bits(0, 6) - MIDDLE, bits(12, 5), bits(6, 6) - MIDDLE], turn: bits(17, 5), ...own };
 }
 

@@ -21,6 +21,8 @@ export interface Part {
 
 const line = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const solid = (): Face => 'solid';
+/** Holds nothing in front of its lens. */
+const lens = (_: Vec, out: Vec): Face => (out[1] === 1 ? 'blank' : 'solid');
 /** Turns whatever is on top of it. */
 const spindle = (_: Vec, out: Vec): Face => (out[1] === 1 ? 'turning' : 'solid');
 
@@ -39,6 +41,7 @@ const catalogue = {
   battery: { cells: [[0, 0, 0], [1, 0, 0]], mass: 14, face: solid, wired: true },
   lever: { cells: [[0, 0, 0]], mass: 2, face: solid, wired: true },
   piston: { cells: [[0, 0, 0], [0, 1, 0]], mass: 10, face: (cell, out) => (cell[1] === 1 && out[1] === 1 ? 'pushing' : 'solid'), wired: true },
+  eye: { cells: [[0, 0, 0]], mass: 2, face: lens, wired: true },
 } satisfies Record<string, Part>;
 
 export type Kind = keyof typeof catalogue;
@@ -80,6 +83,18 @@ export const piston = {
   headMass: 4,
   thick: 0.04,
 };
+
+/** Sees how far the nearest thing in front of its lens is, in metres. */
+export const eye = {
+  range: 5,
+  /** How near that has to be to let power through, as the player picks it. */
+  near: [0.5, 1, 2],
+  /** So many can be told apart. */
+  numbers: 4,
+};
+
+/** What lets power through or stops it: a lever by hand, an eye by what it sees. */
+export const switches = (kind: Kind): boolean => kind === 'lever' || kind === 'eye';
 
 /** What moves by itself once a cable feeds it, and can burn out. Both work alike: what one turns, the other pushes. */
 export const driven = (kind: Kind): boolean => kind === 'motor' || kind === 'piston';

@@ -29,7 +29,7 @@ export interface Strings {
   onlyWay: string;
   full: string;
   examplesTitle: string;
-  examples: Names<'car' | 'grabber' | 'walker' | 'sweeper' | 'frog'>;
+  examples: Names<'car' | 'grabber' | 'walker' | 'sweeper' | 'frog' | 'rover'>;
   metres: (m: number) => string;
   /** Which of the places outside the panel is about. */
   placesTitle: string;
@@ -64,6 +64,12 @@ export interface Strings {
   reversed: string;
   keys: string;
   stays: string;
+  /** What there is to pick for an eye: which it is, how near things have to be, and that it is on when there are none. */
+  number: string;
+  near: string;
+  whenClear: string;
+  /** About an eye that is on when there are none. */
+  aboutClear: string;
   battery: string;
   hottest: string;
   degrees: (t: number) => string;
@@ -71,6 +77,8 @@ export interface Strings {
   reading: (turnsPerMinute: number, amps: number, temp: number) => string;
   /** A piston's: how far out it is, in metres. */
   pushing: (m: number, amps: number, temp: number) => string;
+  /** How far off what an eye sees is, or null when there is nothing in its range. */
+  seeing: (eye: number, m: number | null, range: number) => string;
   /** Before a motor or a piston is picked. */
   watch: string;
   burnt: Names<'locked' | 'stuck' | 'tooHeavy' | 'worked' | 'pistonLocked' | 'piston'>;
@@ -88,6 +96,8 @@ export interface Strings {
   code: string;
   codeAbout: string;
   hasCode: string;
+  /** How code asks the eyes, given as it is written. */
+  codeEyes: (looks: string, range: number) => string;
   codeKeys: (keys: string) => string;
   /** Of a machine without levers. */
   noKeys: string;
@@ -106,6 +116,8 @@ export interface Strings {
   stopCode: string;
   /** Of code that ends without having pressed a key. */
   idle: string;
+  /** For code that looks once and is over, so that nothing it could see later matters. */
+  once: string;
   noLua: string;
   line: (n: number) => string;
   /** Each is given the key or name that isn't there, or what Lua says. */

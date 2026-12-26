@@ -1,9 +1,9 @@
 import { LuaEngine, LuaEventMasks, LuaFactory, LuaLibraries, LuaReturn, LuaType } from 'wasmoon';
 
-// Runs a machine's code, which may come from someone else's link. All it can do is ask for keys and wait: it gets no
-// clock, no chance and nothing of the browser, so the same code does the same thing every time. (Only `#` of a table
-// with holes in it can come out another way, which Lua leaves open.) A loop without a wait is stopped after so many
-// instructions, and it can't take more memory than it is given.
+// Runs a machine's code, which may come from someone else's link. All it can do is ask for keys, wait, and ask what the
+// machine's eyes see: it gets no clock, no chance and nothing of the browser, so the same code does the same thing every
+// time. (Only `#` of a table with holes in it can come out another way, which Lua leaves open.) A loop without a wait
+// is stopped after so many instructions, and it can't take more memory than it is given.
 
 /** How many instructions the hook counts at a time, how many times over the code may do that at once, and how many it gets back in a second. */
 const COUNTED = 1000;
@@ -11,6 +11,8 @@ const MOST_COUNTS = 40;
 const COUNTS_BACK = 240;
 /** Asking for keys, too, may not go on for ever within one step. */
 const MOST_ASKS = 200;
+/** A wait shorter than this, in seconds, lasts to the next step. Runs are written down in thousandths. */
+const SHORTEST = 0.001;
 /** Little, because one instruction can go through all of it: putting two long words together, say. */
 const MOST_BYTES = 256 * 1024;
 /** How long the code may think, in milliseconds, and how many more it gets for each second. Nothing but an attack comes near. */
@@ -25,6 +27,7 @@ function hold(...)
   yield('hold', ...)
 end
 function wait(seconds) yield('wait', seconds) end
+function look(number) return yield('look', number) end
 -- These go through all they are given within one instruction, so they aren't given much.
 -- What they complain about has to come from the line that called them.
 local function little(name, f)
@@ -77,34 +80,35 @@ _G.tostring = function(v)
 end
 `;
 /** Everything the code may use. What isn't here is taken out: it could read the clock, or keep a loop from being stopped. */
-const KEPT = ['assert', 'error', 'hold', 'ipairs', 'math', 'pairs', 'select', 'tonumber', 'tostring', 'type', 'wait'];
+const KEPT = ['assert', 'error', 'hold', 'ipairs', 'look', 'math', 'pairs', 'select', 'tonumber', 'tostring', 'type', 'wait'];
 
 export interface Fault {
-  /** `busy` never waits, `memory` takes too much, `seconds` and `key` can't be waited for or held, `unknown` is a name nothing has, `letters` are some Lua doesn't know, and `lua` is anything else it says. */
-  why: 'busy' | 'memory' | 'seconds' | 'key' | 'unknown' | 'letters' | 'lua';
+  /** `busy` never waits, `memory` takes too much, `seconds`, `key` and `eye` can't be waited for, held or looked through, `unknown` is a name nothing has, `letters` are some Lua doesn't know, and `lua` is anything else it says. */
+  why: 'busy' | 'memory' | 'seconds' | 'key' | 'eye' | 'unknown' | 'letters' | 'lua';
   line: number | null;
-  /** The key or the name that isn't there, or Lua's own words. */
+  /** The key, the eye or the name that isn't there, or Lua's own words. */
   what: string;
 }
 
 /** A machine's code on its way through. */
 export interface Script {
-  /** Goes on up to the first wait that isn't over in `seconds`. Every change of keys goes to `hold`, in order. */
-  run(seconds: number, hold: (keys: string[]) => void): void;
+  /** Goes on up to the first wait that isn't over in `seconds`. Every change of keys goes to `hold`, in order. `look` tells how far an eye sees. */
+  run(seconds: number, hold: (keys: string[]) => void, look?: (eye: number) => number): void;
   readonly fault: Fault | null;
   readonly done: boolean;
   close(): void;
 }
 
 export interface Lua {
-  start(code: string, keys: readonly string[]): Script;
+  /** With the keys and the numbers of the eyes that the machine has, as the player knows them. */
+  start(code: string, keys: readonly string[], eyes?: readonly number[]): Script;
 }
 
 /** Fetches Lua, which is only needed once a machine has code. `uri` is where its wasm is; under Node it finds its own. */
 export async function loadLua(uri?: string): Promise<Lua> {
   const lua = await new LuaFactory(uri).getLuaModule();
   return {
-    start(code, keys) {
+    start(code, keys, eyes = []) {
       const engine = new LuaEngine(lua, { openStandardLibs: false, injectObjects: false, enableProxy: false, traceAllocations: true });
       const { global } = engine;
       for (const library of [LuaLibraries.Base, LuaLibraries.Coroutine, LuaLibraries.Table, LuaLibraries.Math]) global.loadLibrary(library);
@@ -114,6 +118,8 @@ export async function loadLua(uri?: string): Promise<Lua> {
 
       const thread = global.newThread();
       const L = thread.address;
+      /** How many values it is given back when it goes on. */
+      let answers = 0;
       let [counts, thought, last, due, fault, done, closed] = [0, 0, 0, 0, null as Fault | null, false, false];
       // Yielding from the hook leaves the code no way to catch it and go on.
       const hook = lua.module.addFunction((at: number) => {
@@ -156,8 +162,9 @@ export async function loadLua(uri?: string): Promise<Lua> {
       if (read !== LuaReturn.Ok) failed(read);
 
       /** Goes on to the next time it asks for something, or has gone on for so many instructions. */
-      const go = (hold: (keys: string[]) => void): void => {
-        const { result, resultCount } = thread.resume(0);
+      const go = (hold: (keys: string[]) => void, look: (eye: number) => number): void => {
+        const { result, resultCount } = thread.resume(answers);
+        answers = 0;
         if (result === LuaReturn.Ok) done = true;
         else if (result !== LuaReturn.Yield) failed(result);
         else if (resultCount === 0) {
@@ -165,10 +172,17 @@ export async function loadLua(uri?: string): Promise<Lua> {
         } else {
           const first = lua.lua_gettop(L) - resultCount + 1;
           const asked = lua.lua_tolstring(L, first, null);
-          if (asked === 'wait') {
+          let seen: number | null = null;
+          if (asked === 'look') {
+            const known = lua.lua_type(L, first + 1) === LuaType.Number;
+            const number = known ? lua.lua_tonumberx(L, first + 1, null) : NaN;
+            if (eyes.includes(number)) seen = look(number);
+            else fail('eye', line(), known ? String(number) : '');
+          } else if (asked === 'wait') {
             const known = lua.lua_type(L, first + 1) === LuaType.Number;
             const wait = known ? lua.lua_tonumberx(L, first + 1, null) : NaN;
-            if (wait >= 0) due += wait;
+            // One worked out from what an eye sees may come to nothing, and is still a wait: it lasts to the next step.
+            if (wait >= 0) due = Math.max(due + wait, wait < SHORTEST ? last + SHORTEST : 0);
             else fail('seconds', line());
           } else {
             const held: string[] = [];
@@ -180,11 +194,15 @@ export async function loadLua(uri?: string): Promise<Lua> {
             if (!done) hold(held);
           }
           if (!done) lua.lua_settop(L, first - 1);
+          if (seen !== null) {
+            lua.lua_pushnumber(L, seen);
+            answers = 1;
+          }
         }
       };
 
       return {
-        run(seconds, hold) {
+        run(seconds, hold, look = () => 0) {
           counts = Math.max(0, counts - (seconds - last) * COUNTS_BACK);
           thought = Math.max(0, thought - (seconds - last) * THOUGHT_BACK);
           last = seconds;
@@ -192,7 +210,7 @@ export async function loadLua(uri?: string): Promise<Lua> {
             if (asks >= MOST_ASKS) return fail('busy', line());
             const start = performance.now();
             try {
-              go(hold);
+              go(hold, look);
             } catch {
               // Lua itself gave up. Whoever runs the code must be able to go on.
               fail('memory', null);

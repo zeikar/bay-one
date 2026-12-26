@@ -5,6 +5,9 @@ import type { Position } from '../sim/power';
 /** The letters on the keys of all the levers in a machine. */
 export const keysOf = (b: Blueprint): string[] => keyPairs.filter((_, i) => b.parts.some((p) => p.kind === 'lever' && (p.keys ?? 0) === i)).flatMap((pair) => pair.split(''));
 
+/** The numbers of all the eyes in a machine, from 1. */
+export const eyesOf = (b: Blueprint): number[] => [...new Set(b.parts.flatMap((p) => (p.kind === 'eye' ? [(p.number ?? 0) + 1] : [])))].sort();
+
 /** Which keys were down from when on, in seconds. */
 export type Tape = { at: number; keys: string[] }[];
 

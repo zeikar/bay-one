@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { car, frog, grabber, sweeper, walker } from '../examples';
+import { car, frog, grabber, rover, sweeper, walker } from '../examples';
 import type { Blueprint } from './blueprint';
 import { nothing, parseBlueprint } from './blueprint';
 
-it.each([['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper], ['frog', frog], ['nothing', nothing]])('reads back what was saved: %s', (_, b) => {
+it.each([['car', car], ['grabber', grabber], ['walker', walker], ['sweeper', sweeper], ['frog', frog], ['rover', rover], ['nothing', nothing]])('reads back what was saved: %s', (_, b) => {
   expect(parseBlueprint(JSON.stringify(b))).toEqual(b);
 });
 

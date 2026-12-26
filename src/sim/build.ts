@@ -80,6 +80,8 @@ function rank(kind: Kind, turn: number, out: Vec): number {
   const { x, y } = turns[turn]!;
   const along = (v: Vec, w: Vec): boolean => same(v, w) || same(v, scale(w, -1));
   if (kind === 'motor' || kind === 'axle' || kind === 'piston') return same(y, out) ? 0 : same(y, scale(out, -1)) ? 2 : 1;
+  // Away from what holds it, or down at the ground.
+  if (kind === 'eye') return same(y, out) ? 0 : same(y, scale(UP, -1)) ? 1 : 2;
   if (kind === 'wheel') return along(y, out) ? 0 : 1;
   if (kind === 'plate') return (along(y, UP) ? 0 : 2) + (along(x, [1, 0, 0]) ? 0 : 1);
   if (kind === 'beam') return along(x, out[1] === 0 ? out : [1, 0, 0]) ? 0 : 1;
@@ -149,7 +151,7 @@ export function waysToPlace(all: readonly Placed[], kind: Kind, cell: Vec, out: 
       cells
         .map((c): Placed => ({ kind, at: sub(cell, rotate(turn, c)), turn }))
         .filter((p) => faceOf(p, cell, back) !== 'blank' && canStand(all, p, at))
-        .map((p) => (kind === 'motor' ? motor(p) : kind === 'piston' ? { ...p, reversed: false } : kind === 'lever' ? { ...p, keys: 0, stays: false } : p)),
+        .map((p) => (kind === 'motor' ? motor(p) : kind === 'piston' ? { ...p, reversed: false } : kind === 'lever' ? { ...p, keys: 0, stays: false } : kind === 'eye' ? { ...p, number: 0, near: 0, clear: false } : p)),
     )
     .filter((places) => places.length > 0);
 }

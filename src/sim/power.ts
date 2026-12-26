@@ -1,8 +1,9 @@
 import type { Blueprint } from './blueprint';
-import { battery, driven } from './parts';
+import { battery, driven, switches } from './parts';
 
 // A cable has two cores, so one cable is a whole circuit. Power leaves the batteries and goes through
-// anything on the way; a lever on the way lets it through, swaps the cores, or cuts it.
+// anything on the way; a lever on the way lets it through, swaps the cores, or cuts it. So does an eye, but for the
+// swapping, and all that is said of levers here goes for eyes too.
 
 export type Position = -1 | 0 | 1;
 
@@ -26,7 +27,7 @@ export function trace(b: Blueprint, cables: readonly (readonly [number, number])
   // Parts joined without a lever between them share a net. Every cable end at a lever is a net's edge.
   const net = b.parts.map((_, i) => i);
   const root = (i: number): number => (net[i] === i ? i : (net[i] = root(net[i]!)));
-  const isLever = (i: number): boolean => b.parts[i]!.kind === 'lever';
+  const isLever = (i: number): boolean => switches(b.parts[i]!.kind);
   const ports = new Map<number, Set<number>>();
   // A cable straight from lever to lever is a net with no part of its own.
   let extra = net.length;

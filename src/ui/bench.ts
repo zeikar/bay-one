@@ -4,7 +4,7 @@ import { keyPairs, MOST_CABLES, MOST_PARTS, nothing, weightOf } from '../sim/blu
 import type { Spot, Way } from '../sim/build';
 import { gripsAt, movedTo, openFaces, waysFor, waysToPlace } from '../sim/build';
 import type { Gear, Kind } from '../sim/parts';
-import { driven, gears, HOLDING, kinds, parts } from '../sim/parts';
+import { driven, eye, gears, HOLDING, kinds, parts } from '../sim/parts';
 import { unfed } from '../sim/power';
 import type { Place } from '../sim/yard';
 import { places } from '../sim/yard';
@@ -90,7 +90,7 @@ export class Bench {
     // A click leaves the focus where it was: these come and go, and Enter is for the power.
     for (const b of [clear, this.undoButton, this.redoButton]) b.addEventListener('mousedown', (e) => e.preventDefault());
 
-    const samples = (['car', 'grabber', 'walker', 'sweeper', 'frog'] as const).map((id) => {
+    const samples = (['car', 'grabber', 'walker', 'sweeper', 'frog', 'rover'] as const).map((id) => {
       const b = el('button', { type: 'button' }, text.examples[id]);
       b.addEventListener('mousedown', (e) => e.preventDefault());
       b.addEventListener('click', () => {
@@ -434,6 +434,10 @@ export class Bench {
       this.shift(moving, movedTo(this.blueprint.parts[moving]!, this.was, p), { spot, way, slide });
       return;
     }
+    if (p.kind === 'eye') {
+      const used = new Set(this.blueprint.parts.map((o) => o.number));
+      p.number = Math.max(0, Array.from({ length: eye.numbers }, (_, i) => i).findIndex((i) => !used.has(i)));
+    }
     // The next lever answers to keys no other lever has, while there are any.
     if (p.kind === 'lever') {
       const used = new Set(this.blueprint.parts.map((o) => o.keys));
@@ -556,7 +560,7 @@ export class Bench {
 
   private describe(i: number): void {
     const p = this.blueprint.parts[i]!;
-    const about = unfed(this.blueprint).includes(i) ? text.needsCable : p.gear === HOLDING ? text.holds : text.about[p.kind];
+    const about = unfed(this.blueprint).includes(i) ? text.needsCable : p.gear === HOLDING ? text.holds : p.clear ? text.aboutClear : text.about[p.kind];
     this.say([`${text.part[p.kind]}.`, about, ...this.putAway].join(' '));
   }
 
@@ -604,6 +608,14 @@ export class Bench {
     if (p.kind === 'lever') {
       nodes.push(choice(text.keys, keyPairs.map((pair, i) => [pair.split('').join(' '), p.keys === i, { keys: i }])));
       nodes.push(choice(text.stays, [[text.stays, p.stays === true, { stays: !p.stays }]]));
+    }
+    if (p.kind === 'eye') {
+      nodes.push(choice(text.number, Array.from({ length: eye.numbers }, (_, i) => [String(i + 1), p.number === i, { number: i }])));
+      // What it does with power, once it gets any.
+      if (this.blueprint.cables.some((ends) => ends.includes(this.selected!))) {
+        nodes.push(choice(text.near, eye.near.map((m, i) => [`${m} m`, p.near === i, { near: i }])));
+        nodes.push(choice(text.whenClear, [[text.whenClear, p.clear === true, { clear: !p.clear }]]));
+      }
     }
     nodes.push(this.button(text.turn, () => this.adjust('way')));
     if (slides(p.kind)) nodes.push(this.button(text.slide, () => this.adjust('slide')));

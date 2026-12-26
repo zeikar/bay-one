@@ -6,7 +6,7 @@ import { contacts } from './build';
 import type { Quat, Vec } from './grid';
 import { add, dot, quaternionOf, rotate, scale, spin, sub, turns } from './grid';
 import type { Kind } from './parts';
-import { AIR_TEMP, battery, CELL, driven, keepsStill, motor, ohmsOf, parts, piston, pullOf, rubOf, WHEEL_RADIUS } from './parts';
+import { AIR_TEMP, battery, CELL, driven, eye, keepsStill, motor, ohmsOf, parts, piston, pullOf, rubOf, switches, WHEEL_RADIUS } from './parts';
 import type { Feed, Network, Position } from './power';
 import { supply, trace } from './power';
 import { ball, bell, bench, crate, crates, farEdge, farSide, gallows, gaps, garage, groundAt, HALF_WIDTH, post, profile, ramp, shelf, tee, trees, trunk } from './yard';
@@ -139,6 +139,8 @@ export class World {
   readonly speeds: number[];
   /** How far out a piston's head is, in metres. */
   readonly reach: number[];
+  /** How far each eye sees, in metres, up to its range when there is nothing. */
+  readonly sees: number[];
   /** Motors whose shaft and casing are held together somewhere else too, so they can't turn. The same goes for pistons. */
   readonly locked = new Set<number>();
   /** Motors with nothing on their shaft. */
@@ -181,6 +183,8 @@ export class World {
   /** Bodies joined by shafts, however many are in between. */
   private readonly wholes: RAPIER.RigidBody[][];
   private readonly tyres: RAPIER.Collider[] = [];
+  /** The shape of each eye, which it doesn't see itself. */
+  private readonly eyes = new Map<number, RAPIER.Collider>();
   /** Every body with a wheel in it. */
   private readonly rolling: RAPIER.RigidBody[];
   private readonly crates: RAPIER.RigidBody[];
@@ -209,6 +213,7 @@ export class World {
     this.amps = all.map(() => 0);
     this.speeds = all.map(() => 0);
     this.reach = all.map(() => 0);
+    this.sees = all.map(() => 0);
     this.volts = all.map(() => null);
     const world = (this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 }));
     world.timestep = DT;
@@ -259,6 +264,7 @@ export class World {
         body,
       );
       if (p.kind === 'wheel') this.tyres.push(collider);
+      if (p.kind === 'eye') this.eyes.set(i, collider);
       return body;
     });
     this.bodies = [...bodies.values()];
@@ -321,6 +327,7 @@ export class World {
     this.teed = far === null ? null : this.teeUp();
     this.cableLength = blueprint.cables.map((_, i) => this.cableSpan(i) + SLACK);
     this.along = all.map((_, i) => this.middle(i)[0]);
+    this.lookAhead();
   }
 
   /** Its casing in one body, and its head on a rod in the other. */
@@ -456,6 +463,7 @@ export class World {
     }
     this.seconds += DT;
     this.meter();
+    this.lookAhead();
     this.blueprint.cables.forEach((_, i) => {
       if (!this.unplugged.has(i) && this.cableSpan(i) > this.cableLength[i]!) this.unplugged.add(i);
     });
@@ -488,6 +496,39 @@ export class World {
       m.change = change;
       if (blow > KNOCKED && (!this.knock || blow * m.kg > this.knock.blow * this.knock.kg)) this.knock = { on: m.on, kg: m.kg, blow };
     }
+  }
+
+  /**
+   * Straight on from the middle of each lens, to whatever is there, the machine's own parts too. The ray starts inside
+   * the eye: the ground is only a surface, and from a lens pressed against it a ray would start below it.
+   */
+  private lookAhead(): void {
+    for (const [i, itself] of this.eyes) {
+      const { at, turn } = this.poseOf(i);
+      const way = spin(turn, [0, 1, 0]);
+      const ray = new RAPIER.Ray(vec(at), vec(way));
+      let far = eye.range + CELL / 2;
+      if (this.steps > 0) far = this.world.castRay(ray, far, true, undefined, undefined, itself)?.timeOfImpact ?? far;
+      // Before its first step the engine has no list of what is where.
+      else {
+        this.world.forEachCollider((c) => {
+          const hit = c.handle === itself.handle ? -1 : c.castRay(ray, far, true);
+          if (hit >= 0) far = hit;
+        });
+      }
+      this.sees[i] = Math.min(eye.range, Math.max(0, far - CELL / 2));
+    }
+  }
+
+  /** Whether an eye lets power through now. */
+  lets(i: number): boolean {
+    const { near = 0, clear = false } = this.blueprint.parts[i]!;
+    return this.sees[i]! < eye.near[near]! !== clear;
+  }
+
+  /** How far the eyes with this number see, by the nearest thing in front of any. */
+  look(number: number): number {
+    return Math.min(eye.range, ...[...this.eyes.keys()].filter((i) => this.blueprint.parts[i]!.number === number).map((i) => this.sees[i]!));
   }
 
   /** Whoever goes round on the ground gets to the far side too, so every part has to pass its edge above the road. */
@@ -537,10 +578,11 @@ export class World {
   /** Works out the volts across every motor. */
   private wire(position: (part: number) => Position): void {
     const all = this.blueprint.parts;
-    const now = all.map((p, i) => (p.kind === 'lever' ? position(i) : '')).join() + [...this.unplugged].join();
+    const stands = (i: number): Position => (all[i]!.kind === 'eye' ? (this.lets(i) ? 1 : 0) : position(i));
+    const now = all.map((p, i) => (switches(p.kind) ? stands(i) : '')).join() + [...this.unplugged].join();
     if (now !== this.traced) {
       this.traced = now;
-      this.network = trace(this.blueprint, this.blueprint.cables.filter((_, i) => !this.unplugged.has(i)), position);
+      this.network = trace(this.blueprint, this.blueprint.cables.filter((_, i) => !this.unplugged.has(i)), stands);
     }
     this.volts.fill(null);
     this.shorted = false;

@@ -533,6 +533,7 @@ button {
 }
 
 .reading {
+  white-space: pre-line;
   margin-top: 0.6rem;
   font-size: 0.875rem;
   word-break: keep-all;
@@ -666,6 +667,11 @@ button {
     gap: 0.3rem;
   }
 
+  /* A number alone is narrower than a finger. */
+  .details .choice .plain {
+    min-width: 2rem;
+  }
+
   .details .plain {
     padding-inline: 0.4rem;
     font-size: 0.875rem;
@@ -761,8 +767,12 @@ button {
     visibility: hidden;
   }
 
+  .details .choice .plain {
+    min-width: 2rem;
+  }
+
   .details .plain {
-    padding-inline: 0.4rem;
+    padding: 0.3rem 0.4rem;
     font-size: 0.875rem;
   }
 

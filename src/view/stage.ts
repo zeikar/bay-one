@@ -7,7 +7,7 @@ import { faceOf, pick, STAND, standFree } from '../sim/build';
 import type { Vec } from '../sim/grid';
 import { add, directions, key, quaternionOf } from '../sim/grid';
 import type { Kind } from '../sim/parts';
-import { AIR_TEMP, CELL, kinds, motor } from '../sim/parts';
+import { AIR_TEMP, CELL, eye, kinds, motor } from '../sim/parts';
 import type { Position } from '../sim/power';
 import type { Pose, World } from '../sim/world';
 import { cellMiddle, ORIGIN } from '../sim/world';
@@ -59,6 +59,8 @@ export class Stage {
   private readonly machine = new THREE.Group();
   private readonly outlines: (THREE.LineSegments | THREE.Mesh)[] = [];
   private bricks: Brick[] = [];
+  /** The parts they show. */
+  private shown: readonly Placed[] = [];
   private cables: { cable: Cable; ends: [Socket, Socket] }[] = [];
   private held: { root: THREE.Group; look: string } | null = null;
   private untilPuff = 0;
@@ -142,6 +144,7 @@ export class Stage {
     for (const { cable } of this.cables) cable.dispose();
     this.machine.clear();
     this.bricks = b.parts.map(brick);
+    this.shown = b.parts;
     b.parts.forEach((p, i) => {
       const { root } = this.bricks[i]!;
       root.position.set(...cellMiddle(p.at));
@@ -170,7 +173,7 @@ export class Stage {
     let best = { score: -Infinity, cell: p.at, out: [0, 1, 0] as Vec };
     for (const cell of cellsOf(p)) {
       for (const out of directions) {
-        if (taken.has(key(add(cell, out))) || faceOf(p, cell, out) === 'pushing') continue;
+        if (taken.has(key(add(cell, out))) || ['pushing', 'blank'].includes(faceOf(p, cell, out))) continue;
         const score = vector(out).dot(to) + out[1] * 0.6;
         if (score > best.score) best = { score, cell, out };
       }
@@ -223,7 +226,7 @@ export class Stage {
 
   /** Shows a part where it would go. */
   hold(p: Placed | null): void {
-    const look = `${p?.kind} ${p?.gear} ${p?.reversed}`;
+    const look = `${p?.kind} ${p?.gear} ${p?.reversed} ${p?.near}`;
     if (this.held && this.held.look !== look) {
       this.scene.remove(this.held.root);
       this.held.root.traverse((o) => o instanceof THREE.Mesh && (o.material as THREE.Material).dispose());
@@ -245,6 +248,8 @@ export class Stage {
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
     }
+    // How near things have to be for a picked eye.
+    this.shown.forEach((p, i) => this.bricks[i]!.look?.(marked.includes(p) ? eye.near[p.near ?? 0]! : 0, false));
     for (const p of [...marked, ...lacking]) {
       const color = marked.includes(p) ? 0xffffff : 0xff4a26;
       const bounds = new THREE.Box3().setFromPoints(cellsOf(p).map((c) => vector(cellMiddle(c)))).expandByScalar(CELL / 2 + 0.012);
@@ -280,7 +285,7 @@ export class Stage {
       root.quaternion.copy(turn);
     };
     b.parts.forEach((p, i) => {
-      const { root, copper, shaft, stick, extend } = this.bricks[i]!;
+      const { root, copper, shaft, stick, extend, look } = this.bricks[i]!;
       place(root, world.poseOf(i));
       if (copper) {
         const burnt = world.burnt.has(i);
@@ -291,6 +296,7 @@ export class Stage {
       }
       if (shaft && p.kind === 'motor') shaft.rotation.y += world.speeds[i]! * dt;
       extend?.(world.reach[i]!);
+      look?.(world.sees[i]!, world.lets(i));
       if (stick) stick.rotation.z = -0.5 * position(i);
     });
     this.outside.crates.forEach((g, i) => {

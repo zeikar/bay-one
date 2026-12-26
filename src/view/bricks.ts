@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { add, directions, key } from '../sim/grid';
 import type { Placed } from '../sim/blueprint';
 import type { Gear, Kind, Part } from '../sim/parts';
-import { CELL, parts, piston, WHEEL_RADIUS } from '../sim/parts';
+import { CELL, eye, parts, piston, WHEEL_RADIUS } from '../sim/parts';
 import { mesh, paint, palette } from './shapes';
 
 /** One part as drawn, around its own [0, 0, 0]. */
@@ -17,6 +17,8 @@ export interface Brick {
   stick: THREE.Object3D | null;
   /** Puts a piston's head so many metres out. */
   extend: ((metres: number) => void) | null;
+  /** Shows an eye look so many metres ahead, and whether it lets power through. At 0 there is nothing to be seen of that. */
+  look: ((metres: number, lets: boolean) => void) | null;
 }
 
 const HALF = CELL / 2;
@@ -33,11 +35,15 @@ const paints = {
   rubber: paint(palette.rubber, 0, 0.95),
   knob: paint(0xc9321f, 0, 0.35),
   arrows: paint(0xffffff, 0, 0.7),
+  white: paint(0xf4f3ec, 0, 0.25),
+  iris: paint(0x2c6f86, 0.1, 0.3),
+  lit: new THREE.MeshStandardMaterial({ color: 0xff5a1f, emissive: 0xff4a10, emissiveIntensity: 1.6 }),
 };
+const beams = [0x2c6f86, 0xff4a10].map((color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false }));
 
 const tile = (inset = 0.003): THREE.BufferGeometry => new RoundedBoxGeometry(CELL - inset, CELL - inset, CELL - inset, 2, 0.014);
 
-/** One rounded cube per cell, with a bolt hole in every outside face but one that moves out. */
+/** One rounded cube per cell, with a bolt hole in every outside face but one that moves out or holds nothing. */
 function cubes({ cells, face }: Part): { body: THREE.BufferGeometry; holes: THREE.BufferGeometry } {
   const taken = new Set(cells.map(key));
   const body: THREE.BufferGeometry[] = [];
@@ -46,7 +52,7 @@ function cubes({ cells, face }: Part): { body: THREE.BufferGeometry; holes: THRE
     const [x, y, z] = cell.map((n) => n * CELL) as [number, number, number];
     body.push(tile().translate(x, y, z));
     for (const out of directions) {
-      if (taken.has(key(add(cell, out))) || face(cell, out) === 'pushing') continue;
+      if (taken.has(key(add(cell, out))) || ['pushing', 'blank'].includes(face(cell, out))) continue;
       const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...out));
       holes.push(new THREE.CircleGeometry(0.042, 20).applyQuaternion(turn).translate(x + out[0] * HALF, y + out[1] * HALF, z + out[2] * HALF).toNonIndexed());
     }
@@ -118,7 +124,7 @@ function arrows(kind: Kind, gear: Gear, reversed: boolean): THREE.BufferGeometry
 
 export function brick({ kind, gear = 'middle', reversed = false }: Pick<Placed, 'kind' | 'gear' | 'reversed'>): Brick {
   const root = new THREE.Group();
-  const none = { root, copper: null, shaft: null, stick: null, extend: null };
+  const none = { root, copper: null, shaft: null, stick: null, extend: null, look: null };
   const body = once(`${kind} body`, () => (kind === 'wheel' ? rim().body : cubes(parts[kind]).body));
   const holes = once(`${kind} holes`, () => (kind === 'wheel' ? rim().holes : cubes(parts[kind]).holes));
   switch (kind) {
@@ -176,19 +182,42 @@ export function brick({ kind, gear = 'middle', reversed = false }: Pick<Placed, 
       root.add(mesh(body, paints.casing), mesh(holes, paints.dark), stick);
       return { ...none, stick };
     }
+    case 'eye': {
+      const iris = mesh(once('iris', () => new THREE.SphereGeometry(0.0785, 24, 8, 0, Math.PI * 2, 0, 0.62)), paints.iris, 0, HALF - 0.016, 0);
+      root.add(mesh(body, paints.casing), mesh(holes, paints.dark), iris);
+      root.add(mesh(once('eyeball', () => new THREE.SphereGeometry(0.076, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2)), paints.white, 0, HALF - 0.016, 0));
+      root.add(mesh(once('pupil', () => new THREE.SphereGeometry(0.081, 20, 6, 0, Math.PI * 2, 0, 0.29)), paints.dark, 0, HALF - 0.016, 0));
+      // As long as it is tall, so that stretching it makes it that many metres.
+      const beam = mesh(once('beam', () => new THREE.CylinderGeometry(0.006, 0.006, 1, 8, 1, true).translate(0, 0.5, 0)), beams[0]!, 0, HALF, 0);
+      beam.castShadow = beam.receiveShadow = false;
+      // Nobody means to click on that.
+      beam.raycast = () => {};
+      root.add(beam);
+      const look = (metres: number, lets: boolean): void => {
+        beam.visible = metres > 0;
+        beam.scale.y = Math.max(1e-3, metres);
+        beam.material = beams[lets ? 1 : 0]!;
+        iris.material = lets ? paints.lit : paints.iris;
+      };
+      look(0, false);
+      return { ...none, look };
+    }
   }
 }
 
 /** A see-through copy to show where a part would go. */
 export function ghost(p: Placed): THREE.Group {
-  const { root } = brick(p);
+  const { root, look } = brick(p);
+  look?.(eye.near[p.near ?? 0]!, false);
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    const m = (o.material as THREE.MeshStandardMaterial).clone();
+    const m = (o.material as THREE.Material).clone();
     m.transparent = true;
     m.opacity = 0.62;
-    m.emissive.setHex(0xffffff);
-    m.emissiveIntensity = 0.16;
+    if (m instanceof THREE.MeshStandardMaterial) {
+      m.emissive.setHex(0xffffff);
+      m.emissiveIntensity = 0.16;
+    }
     o.material = m;
     o.castShadow = false;
   });
@@ -247,12 +276,13 @@ export function portraits(renderer: THREE.WebGLRenderer, all: readonly Kind[]): 
   const taken = all.map((kind): [Kind, string] => {
     const { root, copper, extend } = brick({ kind });
     extend?.(0.14);
+    if (kind === 'eye') root.rotation.set(1.1, 0, -0.45);
     // Standing the way it would on a machine.
     if (kind === 'wheel' || kind === 'motor' || kind === 'axle') root.rotation.set(Math.PI / 2, 0, kind === 'wheel' ? 0 : -0.9);
     scene.add(root);
     const bounds = new THREE.Box3().setFromObject(root);
     const middle = bounds.getCenter(new THREE.Vector3());
-    const half = { block: 0.17, axle: 0.17, motor: 0.17, lever: 0.21, battery: 0.21, piston: 0.29, wheel: 0.33, beam: 0.46, plate: 0.5 }[kind];
+    const half = { block: 0.17, axle: 0.17, motor: 0.17, eye: 0.17, lever: 0.21, battery: 0.21, piston: 0.29, wheel: 0.33, beam: 0.46, plate: 0.5 }[kind];
     Object.assign(camera, { left: -half, right: half, top: half, bottom: -half });
     camera.updateProjectionMatrix();
     camera.lookAt(0, 0, 0);

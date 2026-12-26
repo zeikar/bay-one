@@ -1,11 +1,11 @@
 import type { Blueprint } from '../sim/blueprint';
 import { keyPairs } from '../sim/blueprint';
-import { AIR_TEMP, driven, gears, motor, piston } from '../sim/parts';
+import { AIR_TEMP, driven, eye, gears, motor, piston } from '../sim/parts';
 import type { Position } from '../sim/power';
 import { unfed } from '../sim/power';
 import { DT } from '../sim/world';
 import type { World } from '../sim/world';
-import { Keys } from '../script/keys';
+import { eyesOf, Keys } from '../script/keys';
 import type { Script } from '../script/lua';
 import { text } from '../i18n';
 import { el, svg } from './dom';
@@ -40,10 +40,12 @@ export class Drive {
   private readonly reading = el('p', { className: 'reading' });
   keys: Keys | null = null;
   private script: Script | null = null;
+  private look: (eye: number) => number = () => 0;
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly told = new Set<string>();
   private blueprint: Blueprint | null = null;
   private watched: number | null = null;
+  private eyes: number[] = [];
   private flight: HTMLElement | null = null;
 
   constructor() {
@@ -65,13 +67,15 @@ export class Drive {
 
   readonly position = (part: number): Position => this.keys?.position(part) ?? 0;
 
-  /** `high` is for a run with something high up to look at, or something that will fly, and `now` tells how long it has gone on. */
-  prepare(b: Blueprint, high: boolean, now: () => number): void {
+  /** `high` is for a run with something high up to look at, or something that will fly, `now` tells how long it has gone on, and `look` how far an eye sees. */
+  prepare(b: Blueprint, high: boolean, now: () => number, look: (eye: number) => number): void {
     this.blueprint = b;
     this.root.classList.toggle('high', high);
     this.watched = null;
+    this.eyes = eyesOf(b);
     this.end();
     this.keys = new Keys(b, now);
+    this.look = look;
     this.told.clear();
     this.buttons.clear();
     this.news.replaceChildren();
@@ -79,12 +83,13 @@ export class Drive {
     const works = b.parts.some((p) => driven(p.kind));
     this.reading.textContent = works ? text.watch : '';
     this.gauges.replaceChildren(...(has('battery') ? [this.charge.root] : []), ...(works ? [this.heat.root] : []), this.reading);
-    this.gauges.hidden = !has('battery') && !works;
+    const wired = b.cables.some((ends) => ends.some((i) => b.parts[i]!.kind === 'eye'));
+    this.gauges.hidden = !has('battery') && !works && !has('eye');
     const pairs = [...new Set(b.parts.flatMap((p) => (p.kind === 'lever' ? [p.keys ?? 0] : [])))].sort();
     this.pads.replaceChildren(...pairs.map((pair) => this.pad(pair)));
     if (works && !has('battery')) this.tell('noBattery', text.noBattery);
     else if (unfed(b).length > 0) this.tell('unfed', text.unfed);
-    else if (works && !has('lever')) this.tell('noLever', text.noLever);
+    else if (works && !has('lever') && !wired) this.tell('noLever', text.noLever);
   }
 
   /** Lets the machine's code work the keys. */
@@ -99,7 +104,7 @@ export class Drive {
   step(seconds: number): void {
     if (!this.script) return;
     // Half a step over, so that a wait ends on the step nearest to it.
-    this.script.run(seconds + DT / 2, (keys) => this.keys!.hold(keys));
+    this.script.run(seconds + DT / 2, (keys) => this.keys!.hold(keys), this.look);
     const { done, fault } = this.script;
     if (fault) {
       this.keys!.hold([]);
@@ -148,6 +153,8 @@ export class Drive {
       const [amps, temp] = [Math.abs(world.amps[i]!), world.temps[i]!];
       this.reading.textContent = parts[i]!.kind === 'piston' ? text.pushing(Math.min(piston.stroke, Math.max(0, world.reach[i]!)), amps, temp) : text.reading((Math.abs(world.speeds[i]!) * 60) / (2 * Math.PI), amps, temp);
     }
+    // Whoever writes code needs to know what the eyes tell it.
+    else if (this.eyes.length > 0) this.reading.textContent = this.eyes.map((n) => text.seeing(n, this.look(n) < eye.range ? this.look(n) : null, eye.range)).join('\n');
     for (const i of world.burnt) {
       const why = parts[i]!.kind === 'piston' ? (world.locked.has(i) ? 'pistonLocked' : 'piston') : world.locked.has(i) ? 'locked' : Math.abs(world.speeds[i]!) >= 0.5 ? 'worked' : gears[parts[i]!.gear ?? 'middle'] >= gears.strong ? 'tooHeavy' : 'stuck';
       if (!this.told.has(`burnt ${i}`)) this.tell(`burnt ${i}`, text.burnt[why]);

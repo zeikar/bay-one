@@ -109,3 +109,41 @@ export const frog: Blueprint = {
   cables: [[1, 2], [1, 3], [1, 4], [4, 5], [2, 8], [2, 10], [3, 12], [3, 14]],
   code: 'while true do\n  hold("Q", "E")\n  wait(0.2)\n  hold("A", "D")\n  wait(0.6)\nend\n',
 };
+
+/**
+ * A slow car that goes about by itself. One eye looks ahead, and one at either side, as far out as the wheels, looks
+ * down for an edge. Every so often it turns round anyway, as it may hang on something that none of them sees. The last
+ * looks down behind it, only for a drop too deep to back off, or the car couldn't get away from beside the ramp.
+ */
+export const rover: Blueprint = {
+  v: 3,
+  parts: [
+    ...car.parts.map((p): Placed => (p.kind === 'motor' ? { ...p, gear: 'strong' } : p)),
+    { kind: 'block', at: [3, 3, 0], turn: 0 },
+    { kind: 'beam', at: [4, 3, 0], turn: 1 },
+    { kind: 'eye', at: [4, 4, 0], turn: up(FRONT), number: 0, near: 1, clear: false },
+    { kind: 'eye', at: [4, 3, -3], turn: up(DOWN), number: 1, near: 0, clear: true },
+    { kind: 'eye', at: [4, 3, 3], turn: up(DOWN), number: 2, near: 0, clear: true },
+    { kind: 'eye', at: [-3, 3, 0], turn: up(DOWN), number: 3, near: 1, clear: true },
+  ],
+  cables: car.cables,
+  code: `while true do
+  for i = 1, 200 do
+    if look(1) < 1 or look(2) > 0.4 or look(3) > 0.4 then
+      break
+    end
+    hold("Q", "E")
+    wait(0.05)
+  end
+  for i = 1, 16 do
+    if look(4) > 1 then
+      break
+    end
+    hold("A", "D")
+    wait(0.05)
+  end
+  hold("Q", "D")
+  wait(0.7)
+end
+`,
+};

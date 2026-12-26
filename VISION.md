@@ -23,11 +23,11 @@ There is nothing to finish, but there is always a next thing to try. The road ou
 
 ## Parts
 
-Nine and a cable: block, beam, plate, axle, wheel, motor, piston, battery, lever.
+Ten and a cable: block, beam, plate, axle, wheel, motor, piston, battery, lever, eye.
 
 **Few parts, one way to join them.** Faces that touch hold each other. A motor's steel end turns what is on it, an axle's lets it turn, a piston's pushes it straight out and pulls it back, and a wheel holds only by its hub. That is the whole rulebook.
 
-**A part doesn't know what it is for.** A motor on a wheel makes a car, on a beam an arm, on a post a turntable. A piston under a car makes it hop, at the end of a beam it punches, and beside an axle it lifts an arm. A new part earns its place by what it does with all the others, not by the one machine it was thought up for.
+**A part doesn't know what it is for.** A motor on a wheel makes a car, on a beam an arm, on a post a turntable. A piston under a car makes it hop, at the end of a beam it punches, and beside an axle it lifts an arm. An eye only knows how far off the nearest thing in front of it is: looking down it finds an edge, looking ahead a wall, looking up a bell. A new part earns its place by what it does with all the others, not by the one machine it was thought up for.
 
 **Every part is a few numbers on the outside, and an inside that can be opened later.** The world only ever sees the outside. When a motor can be opened, a winding dial will produce those same numbers, and no machine will need to change.
 
@@ -37,11 +37,11 @@ Nine and a cable: block, beam, plate, axle, wheel, motor, piston, battery, lever
 
 ## Code
 
-**Code is a second pair of hands.** A machine can carry a few lines of Lua that press its keys: `hold` the keys that are down, `wait` so many seconds, and whatever Lua makes of those two. It can do nothing a hand can't, so what moves is still only what was built. A hand on a key goes before the code.
+**Code is a second pair of hands.** A machine can carry a few lines of Lua that press its keys: `hold` the keys that are down, `wait` so many seconds, `look` through one of its eyes, and whatever Lua makes of those three. It can do nothing a hand can't, so what moves is still only what was built. A hand on a key goes before the code.
 
 **Nobody has to start from an empty page.** Drive a machine yourself, and the run can be written down as code that does exactly the same. Changing a number in it is the first step of learning to write it.
 
-The code is part of the blueprint, travels with the link, and knows no clock and no chance, so a machine with code does the same thing every time too. The lightest machine that did something may have code, and says so. Parts that tell the code what is going on, like an edge ahead or how far it leans, come next, if people write code for fun. Code never becomes the only way to do something.
+The code is part of the blueprint, travels with the link, and knows no clock and no chance, so a machine with code does the same thing every time too. The lightest machine that did something may have code, and says so. Code never becomes the only way to do something: an eye on a cable lets power through by what it sees, so a machine can stop at an edge or turn away from a wall without a line of it.
 
 ## How deep the physics goes
 

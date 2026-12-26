@@ -1,10 +1,10 @@
 import { beforeAll, expect, it } from 'vitest';
-import { car, frog, sweeper } from '../examples';
+import { car, frog, rover, sweeper } from '../examples';
 import type { Blueprint } from '../sim/blueprint';
 import { MOST_CODE } from '../sim/blueprint';
 import { DT, loadPhysics, World } from '../sim/world';
 import type { Tape } from './keys';
-import { Keys, keysOf, writeDown } from './keys';
+import { eyesOf, Keys, keysOf, writeDown } from './keys';
 import type { Lua } from './lua';
 import { loadLua } from './lua';
 
@@ -127,3 +127,24 @@ it('hops along by itself with the frog’s own code', () => {
   w.free();
   script.close();
 });
+
+it.each([[4, null, 60, 'Q'], [0.8, 1.5, 200, 'D']] as const)('goes about the yard by itself and never falls off, with a gap of %f m', (gap, far, seconds, nudge) => {
+  const w = new World(rover, gap, null, far);
+  const keys = new Keys(rover, () => w.seconds);
+  const script = lua.start(rover.code!, keysOf(rover), eyesOf(rover));
+  const been = new Set<string>();
+  while (w.seconds < seconds) {
+    if (w.seconds > 1 && !keys.touched) keys.press(nudge);
+    if (w.seconds > 1.5) keys.release(nudge);
+    script.run(w.seconds + DT / 2, (held) => keys.hold(held), (n) => w.look(n - 1));
+    w.step(keys.position);
+    const [x, , z] = w.middle(0);
+    been.add([x, z].map((n) => Math.round(n / 4)).join());
+  }
+  expect(script.fault).toBeNull();
+  expect(w.lost).toBe(false);
+  expect(w.burnt.size).toBe(0);
+  expect(been.size).toBeGreaterThan(8);
+  w.free();
+  script.close();
+}, 60_000);
