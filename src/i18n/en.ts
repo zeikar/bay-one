@@ -4,6 +4,7 @@ const lighter = (kg: number, before: number | null): string =>
   before === null ? '' : kg < before ? ` That’s ${before - kg} kg lighter than before.` : ` Your lightest is ${before} kg.`;
 
 export const en: Strings = {
+  title: 'Bay One: build machines in your browser',
   part: { block: 'Block', beam: 'Beam', plate: 'Plate', axle: 'Axle', wheel: 'Wheel', motor: 'Motor', battery: 'Battery', lever: 'Lever', piston: 'Piston', eye: 'Eye' },
   about: {
     block: 'Holds on every side.',

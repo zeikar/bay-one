@@ -6,6 +6,8 @@ type Names<K extends string> = Record<K, string>;
 
 /** Every word a player reads. A language missing one of them doesn't typecheck. */
 export interface Strings {
+  /** The browser tab's title. */
+  title: string;
   part: Names<Kind>;
   /** What a part does, in a sentence. */
   about: Names<Kind>;

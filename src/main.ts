@@ -52,6 +52,7 @@ function openStage(canvas: HTMLCanvasElement): Stage | null {
 
 async function open(): Promise<void> {
   document.documentElement.lang = language;
+  document.title = text.title;
   await loadPhysics();
   const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
   const stage = openStage(canvas);

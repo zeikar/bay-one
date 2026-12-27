@@ -4,6 +4,7 @@ const lighter = (kg: number, before: number | null): string =>
   before === null ? '' : kg < before ? ` 전보다 ${before - kg} kg 가벼워요.` : ` 제일 가벼운 기록은 ${before} kg이에요.`;
 
 export const ko: Strings = {
+  title: 'Bay One: 브라우저에서 기계 만들기',
   part: { block: '블록', beam: '막대', plate: '판', axle: '회전축', wheel: '바퀴', motor: '모터', battery: '배터리', lever: '레버', piston: '피스톤', eye: '눈' },
   about: {
     block: '모든 면에 붙어요.',

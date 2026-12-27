@@ -1,23 +1,20 @@
 # Bay One
 
-A garage where you build machines out of a few simple parts that really affect each other, and switch them on.
+A garage in your browser where you build machines out of a few simple parts that really affect each other, and switch them on.
 
-Blocks, beams, plates, axles, wheels, motors, pistons, batteries, levers and eyes snap together on one grid. Join them with cables, turn on the power, and whatever you built does what physics says it does. Nothing in the simulation knows what a car is, yet you can build one. In English and Korean.
+**[▶ Play it at zeikar.dev/bay-one](https://zeikar.dev/bay-one/)**: free, nothing to install, in English and Korean.
 
-**Play it at [zeikar.dev/bay-one](https://zeikar.dev/bay-one/).** It is an early prototype, out to answer one question: can you build a machine nobody planned for?
+[![The example car leaves the garage, drives over the 0.8 m gap in the road, and the next gap is set at 1.2 m](docs/images/car.webp)](https://zeikar.dev/bay-one/)
 
-[`VISION.md`](VISION.md) says what this is for and where it is going.
+Blocks, beams, plates, axles, wheels, motors, pistons, batteries, levers and eyes snap together on one grid. Join them with cables, turn on the power, and whatever you built does what physics says it does. Nothing in the simulation knows what a car is, yet you can build one.
 
-## Run it
+- **Take one apart.** A car, a grabber, a walker, a sweeper, a hopping frog and a rover that drives itself stand ready to change, or start from nothing.
+- **See why it failed.** Motors heat up and burn out, cables get pulled out, batteries run flat, and the game says what went wrong.
+- **Try it outside.** Cross a gap that widens each time, ring a bell that hangs higher each time, or hit a ball over a line that moves away. The garage remembers the lightest machine that did it.
+- **Give it code.** A few lines of Lua can press the keys for you, and the game can write down a run you drove by hand.
+- **Send it to someone.** The whole machine is in the page's address, so a link is all it takes.
 
-Needs Node 22.12 or later.
-
-```bash
-npm install
-npm run dev        # http://localhost:5173/bay-one/
-npm test
-npm run build
-```
+It is an early prototype, out to answer one question: can you build a machine nobody planned for? [`VISION.md`](VISION.md) says what this is for and where it is going.
 
 ## Controls
 
@@ -49,6 +46,17 @@ The machine is kept in the page's address, and Copy link at the bottom shares it
 - `src/examples.ts` holds the machines to take apart.
 - `src/link.ts` turns a machine into the letters in its link, and back.
 - `src/i18n/` holds every word a player reads, one file per language. To add one, copy `en.ts`, translate it and list it in `index.ts`.
+
+## Run it
+
+Needs Node 22.12 or later.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173/bay-one/
+npm test
+npm run build
+```
 
 ## License
 
