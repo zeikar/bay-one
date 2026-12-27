@@ -55,6 +55,7 @@ Numbers in `parts.ts` have to feel right, and to keep machines apart at the gap 
 - Wait for `.board`: `.bench` holds only fixed children, so it has no size and automation takes it for hidden.
 - On the live site, set `localStorage.ga_internal = '1'` before the page loads, or the visit counts in Analytics.
 - After a physics change, also run a machine of over 400 kg, one with free wheels, and one light part on a strong motor. Each of these has broken while the example car drove fine.
+- `docs/images/car.webp` (README) and `public/share.jpg` (link previews, 1200x630) are captures of the running game. Retake them when what they show changes.
 
 ## Known problems
 
