@@ -10,14 +10,12 @@ import type { Place } from '../sim/yard';
 import { places } from '../sim/yard';
 import * as examples from '../examples';
 import { others as otherLanguages, switchTo, text } from '../i18n';
+import { Line } from '../own';
 import type { Records } from '../records';
 import type { Stage } from '../view/stage';
-import { el, isTap, svg } from './dom';
+import { byFinger, el, isTap, svg } from './dom';
 
 type Hand = Kind | 'cable';
-
-/** Without keys or a pointer that hovers. */
-const byFinger = (): boolean => matchMedia('(hover: none)').matches;
 
 /** Whether it can be held by more than one of its cells on the same side. */
 const slides = (kind: Kind): boolean => kind !== 'wheel' && parts[kind].cells.length > 1;
@@ -41,14 +39,16 @@ export class Bench {
   /** Copies a link to the machine. */
   readonly link = el('button', { type: 'button' }, text.copyLink);
   readonly foot = el('footer', {}, el('p', { lang: 'en' }, 'Made by ', el('a', { href: 'https://zeikar.dev/' }, 'Singular Gadget Lab')), this.link);
+  /** Whole machines to put in the bay. */
+  readonly samples = el('div', { className: 'samples' }, el('h2', {}, text.examplesTitle));
   private readonly note = el('p', { className: 'note' });
   private readonly options = el('div', { className: 'details' });
   private readonly undoButton = arrow(text.undo, 'M8 4L3 9l5 5M3 9h10a5 5 0 0 1 0 10H9');
   private readonly redoButton = arrow(text.redo, 'M14 4l5 5-5 5M19 9H9a5 5 0 0 0 0 10h4');
   private readonly shelf = new Map<Hand, HTMLButtonElement>();
-  private readonly past: Blueprint[] = [];
+  private readonly past: [Blueprint, Line][] = [];
   /** What was undone, newest last. */
-  private readonly future: Blueprint[] = [];
+  private readonly future: [Blueprint, Line][] = [];
   private readonly road = el('div', { className: 'road' });
   private readonly cards = {} as Record<Place, { root: HTMLElement; tab: HTMLButtonElement; less: HTMLButtonElement; more: HTMLButtonElement; words: HTMLElement }>;
   /** Which of its sizes is picked for each place. */
@@ -74,9 +74,10 @@ export class Bench {
 
   constructor(
     private blueprint: Blueprint,
+    private line: Line,
     private readonly stage: Stage,
     private readonly canvas: HTMLCanvasElement,
-    private readonly onChange: (b: Blueprint) => void,
+    private readonly onChange: (b: Blueprint, line: Line) => void,
     /** Before the page reloads. */
     private readonly onLeave: () => void,
     private readonly records: Record<Place, Records>,
@@ -84,21 +85,18 @@ export class Bench {
   ) {
     this.note.setAttribute('role', 'status');
     const clear = el('button', { className: 'plain', type: 'button' }, text.clear);
-    clear.addEventListener('click', () => this.set(nothing));
+    clear.addEventListener('click', () => this.set(nothing, new Line(nothing)));
     this.undoButton.addEventListener('click', () => this.undo());
     this.redoButton.addEventListener('click', () => this.redo());
     // A click leaves the focus where it was: these come and go, and Enter is for the power.
     for (const b of [clear, this.undoButton, this.redoButton]) b.addEventListener('mousedown', (e) => e.preventDefault());
 
-    const samples = (['car', 'grabber', 'walker', 'sweeper', 'frog', 'rover'] as const).map((id) => {
+    this.samples.append(...(['car', 'grabber', 'walker', 'sweeper', 'frog', 'rover'] as const).map((id) => {
       const b = el('button', { type: 'button' }, text.examples[id]);
       b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.addEventListener('click', () => {
-        this.set(examples[id]);
-        this.stage.goHome();
-      });
+      b.addEventListener('click', () => this.bring(examples[id]));
       return b;
-    });
+    }));
     const languages = otherLanguages.map(({ id, name }) => {
       const b = el('button', { type: 'button', lang: id }, name);
       b.addEventListener('click', () => {
@@ -109,7 +107,7 @@ export class Bench {
     });
     this.foot.append(...languages);
     this.root.append(
-      el('div', { className: 'samples' }, el('h2', {}, text.examplesTitle), ...samples),
+      this.samples,
       el('div', { className: 'corner' }, el('div', { className: 'edits' }, this.undoButton, this.redoButton, clear), this.road),
       el('div', { className: 'board' },
         el('div', { className: 'above' }, el('div', { className: 'hint' }, this.options, this.note), this.out),
@@ -167,16 +165,20 @@ export class Bench {
     // Or the next Enter would turn the power on.
     if (focused === less && less.disabled) more.focus();
     if (focused === more && more.disabled) less.focus();
-    const done = best && this.button(text.takeOut(weightOf(best)), () => {
-      this.set(best);
-      this.stage.goHome();
-    });
+    const done = best && this.button(text.takeOut(weightOf(best)), () => this.bring(best));
     if (done && best.code !== undefined) {
       done.classList.add('code', 'on');
       done.title = text.hasCode;
     }
     root.lastElementChild!.replaceWith(done ?? el('p', {}, text.places[place].notYet));
     this.face(place);
+  }
+
+  /** Puts another machine in the bay, or tells that it is there already. */
+  bring(b: Blueprint, name?: string): boolean {
+    const other = this.set(b, new Line(b, name));
+    this.stage.goHome();
+    return other;
   }
 
   /** Gives the machine other code. With `more`, undoing it undoes the change before as well. */
@@ -504,34 +506,36 @@ export class Bench {
 
   // The machine as a whole
 
-  private set(b: Blueprint): void {
-    if (JSON.stringify(b) === JSON.stringify(this.blueprint)) return;
-    this.past.push(this.blueprint);
+  private set(b: Blueprint, line = this.line): boolean {
+    if (JSON.stringify(b) === JSON.stringify(this.blueprint)) return false;
+    this.past.push([this.blueprint, this.line]);
     this.future.length = 0;
-    this.show(b);
+    this.show(b, line);
+    return true;
   }
 
   private undo(): void {
     const before = this.past.pop();
     if (!before) return;
-    this.future.push(this.blueprint);
-    this.show(before);
+    this.future.push([this.blueprint, this.line]);
+    this.show(...before);
   }
 
   private redo(): void {
     const after = this.future.pop();
     if (!after) return;
-    this.past.push(this.blueprint);
-    this.show(after);
+    this.past.push([this.blueprint, this.line]);
+    this.show(...after);
   }
 
-  private show(b: Blueprint): void {
+  private show(b: Blueprint, line = this.line): void {
     if (this.moving !== null) this.take(null);
     this.blueprint = b;
+    this.line = line;
     this.cableFrom = null;
     this.spot = null;
     this.stage.hold(null);
-    this.onChange(b);
+    this.onChange(b, line);
     this.select(null);
     this.refresh();
   }

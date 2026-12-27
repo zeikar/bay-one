@@ -5,16 +5,19 @@ import './ui/style.css';
 import * as examples from './examples';
 import { language, text } from './i18n';
 import { fromLink, toLink } from './link';
+import { Own } from './own';
 import { Records } from './records';
 import { eyesOf, keysOf, writeDown } from './script/keys';
 import type { Lua } from './script/lua';
-import { MOST_CODE, parseBlueprint, weightOf } from './sim/blueprint';
+import { Saved } from './saved';
+import { MOST_CODE, weightOf } from './sim/blueprint';
 import type { Blueprint } from './sim/blueprint';
 import { DT, loadPhysics, World } from './sim/world';
 import { Bench } from './ui/bench';
 import { el, isTap } from './ui/dom';
 import { Drive } from './ui/drive';
 import { Editor } from './ui/editor';
+import { Machines } from './ui/machines';
 import { Sound } from './ui/sound';
 import type { Place } from './sim/yard';
 import { places } from './sim/yard';
@@ -24,17 +27,6 @@ import { Stage } from './view/stage';
 /** The door goes up while the machine is let down from its stand. */
 const DOOR_SECONDS = 0.7;
 const ui = document.querySelector<HTMLElement>('#ui')!;
-
-const KEY = 'bay-one:machine';
-
-/** The machine built last in this browser, for whoever comes back by the plain address. */
-function fromLastTime(): Blueprint | null {
-  try {
-    return parseBlueprint(localStorage.getItem(KEY) ?? '');
-  } catch {
-    return null; // Storage is blocked.
-  }
-}
 
 /** The blueprint in the page's address, so a reload keeps the machine and a link shares it. */
 const fromAddress = (): Blueprint | null => fromLink(location.hash.slice(1));
@@ -69,7 +61,9 @@ async function open(): Promise<void> {
   }
 
   const linked = location.hash.length > 1;
-  let blueprint = fromAddress() ?? fromLastTime() ?? examples.car;
+  const saved = new Saved();
+  const own = new Own(saved, text.machineName);
+  let [blueprint, line] = own.begin(fromAddress(), examples.car);
   let world: World | null = null;
   const sound = new Sound();
   let main = 0;
@@ -89,20 +83,16 @@ async function open(): Promise<void> {
     clearTimeout(saving);
     saving = 0;
     history.replaceState(null, '', `#${toLink(blueprint)}`);
-    // Neither an emptied bay nor a look at an example or at what did a place is worth losing the player's own machine for.
-    if (blueprint.parts.length === 0 || Object.values(examples).includes(blueprint) || Object.values(records).some((r) => r.holds(blueprint))) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(blueprint));
-    } catch {
-      // Storage is blocked, so the address is all there is.
-    }
+    const done = own.keep(blueprint, line);
+    if (done === 'put aside') machines.refresh();
+    if (done !== 'kept') bench.say(done === 'put aside' ? text.putAside : text.notSaved);
   };
-  // Or copying the address would share the car.
-  if (!linked && blueprint !== examples.car) save();
 
   stage.showBuild(blueprint);
   const drive = new Drive();
-  const bench = new Bench(blueprint, stage, canvas, (b) => {
+  const bench = new Bench(blueprint, line, stage, canvas, (b, l) => {
+    if (l !== line && saving) save();
+    line = l;
     sound.voices?.build(blueprint, b);
     blueprint = b;
     // Not on every change: Safari refuses more than ten a second.
@@ -110,6 +100,7 @@ async function open(): Promise<void> {
     saving = setTimeout(save, 200);
     stage.showBuild(b);
     editor.show(b);
+    machines.show(b);
     bench.start.disabled = bench.link.disabled = b.parts.length === 0;
   }, () => saving && save(), records, (place, size) => {
     stage.outside.setSize(place, places[place][size]!, records[place].at(size) !== null);
@@ -120,10 +111,17 @@ async function open(): Promise<void> {
   bench.foot.append(sound.button);
   const editor = new Editor((code, more) => bench.setCode(code, more), fetchLua);
   editor.show(blueprint);
+  const machines = new Machines(saved, (b) => stage.picture(b), (b, name) => {
+    if (bench.bring(b, name)) bench.say(text.broughtOut);
+  });
+  machines.show(blueprint);
+  bench.samples.append(machines.button);
+  // Or copying the address would share the car.
+  if (!linked && blueprint !== examples.car) save();
   bench.out.prepend(editor.button);
   // Or going out with it would have to wait. What goes wrong is told then.
   if (blueprint.code) fetchLua().catch(() => {});
-  ui.append(bench.root, editor.root);
+  ui.append(bench.root, editor.root, machines.root);
   if (linked && !fromAddress()) bench.say(text.badBlueprint);
 
   const cover = new ResizeObserver(() => stage.setCovered(bench.root.inert ? 0 : bench.board.offsetHeight));

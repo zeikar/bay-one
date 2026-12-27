@@ -30,6 +30,30 @@ export interface Strings {
   full: string;
   examplesTitle: string;
   examples: Names<'car' | 'grabber' | 'walker' | 'sweeper' | 'frog' | 'rover'>;
+  /** The button that opens the player's own machines, their window, its save button, and that button when the one in the bay is there already. */
+  machines: string;
+  machinesTitle: string;
+  saveThis: string;
+  savedAlready: string;
+  /** Where they are kept. */
+  machinesAbout: string;
+  noneSaved: string;
+  /** What one is called until the player names it. */
+  machineName: (n: number) => string;
+  name: string;
+  bringOut: (name: string) => string;
+  /** Puts the machine in the bay in place of a saved one. */
+  replace: string;
+  replaceAbout: string;
+  remove: string;
+  saved: string;
+  replaced: string;
+  removed: string;
+  /** The browser keeps nothing, or no more. */
+  notSaved: string;
+  broughtOut: string;
+  /** When another machine took the place of the one being built. */
+  putAside: string;
   metres: (m: number) => string;
   /** Which of the places outside the panel is about. */
   placesTitle: string;

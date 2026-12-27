@@ -44,6 +44,8 @@ ui → script → sim
 - wasmoon fetches its wasm from unpkg.com unless it is given the address, so always give it. Lua and its wasm (about 150 KB) load once a machine has code or some is typed, and the machine stands still until then.
 - Every sound is a list of waves and noise in `src/ui/voices.ts`. Each kind has one voice, which the next of its kind takes over, and all motors share one hum: that keeps big machines from getting louder and louder. `knock` in `world.ts` only reads speeds, so it changes no run.
 - Every word a player reads is in `src/i18n/`, in English and Korean: change both together. The browser's language picks one until the player does.
+- `own.ts` keeps the machine the player built last. One that came into the bay whole (an example, a record, a saved one, a link, or after Clear) begins a new `Line`, which every step to undo carries along, and takes that place only once it is changed. Then the old one goes to the saved ones first, and so does one that another tab wrote there meanwhile. Saved machines are kept as their links (`saved.ts`), and one that can't be read stays in the storage, for it may be from a newer version.
+- `Studio` in `bricks.ts` takes its pictures on the page's own canvas, so never within a frame, or the picture would show in the window.
 - A blueprint can arrive from someone else's link: read it only through `parseBlueprint`, and keep old ones readable (or raise `v`) when a part changes. Links are written short (`link.ts`): a new kind or gear goes at the end of its list there (an eye stands there once for each of its distances, because three bits don't hold all its choices), and links that hold JSON still open.
 
 ## Balance
@@ -58,6 +60,5 @@ Numbers in `parts.ts` have to feel right, and to keep machines apart at the gap 
 
 ## Known problems
 
-- The browser remembers one machine, so changing one from someone else's link replaces the player's own (`save` in `main.ts`).
 - Machines drive through the sheet in the corner of the garage. The bay overlaps it, so a machine built there would burst away from anything solid.
 - When a lever that stays and one that doesn't share a pair of keys, Enter on their pad gets out of step.

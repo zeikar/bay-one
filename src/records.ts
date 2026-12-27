@@ -14,11 +14,7 @@ export class Records {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(this.key) ?? '[]');
       if (!Array.isArray(saved)) return;
-      this.best.forEach((had, i) => {
-        const now = parseBlueprint(JSON.stringify(saved[i] ?? null));
-        // One that is the same stays, or `holds` would no longer know the one in the bay.
-        if (JSON.stringify(now) !== JSON.stringify(had)) this.best[i] = now;
-      });
+      this.best.forEach((_, i) => (this.best[i] = parseBlueprint(JSON.stringify(saved[i] ?? null))));
     } catch {
       // Storage is blocked or holds nothing we wrote, so what this page knows is all there is.
     }
@@ -26,11 +22,6 @@ export class Records {
 
   at(size: number): Blueprint | null {
     return this.best[size] ?? null;
-  }
-
-  /** Whether this very blueprint is one of ours. A change makes a new one. */
-  holds(b: Blueprint): boolean {
-    return this.best.includes(b);
   }
 
   /** The size to try next, which is also the biggest that can be picked. */

@@ -13,7 +13,7 @@ import type { Pose, World } from '../sim/world';
 import { cellMiddle, ORIGIN } from '../sim/world';
 import { groundAt } from '../sim/yard';
 import type { Brick } from './bricks';
-import { brick, Cable, ghost, portraits } from './bricks';
+import { brick, Cable, ghost, portraits, Studio } from './bricks';
 import { Garage } from './garage';
 import { Outside } from './outside';
 import { Puffs } from './puffs';
@@ -25,6 +25,8 @@ interface Socket {
   at: THREE.Vector3;
   out: THREE.Vector3;
 }
+
+type Joined = { cable: Cable; ends: [Socket, Socket] };
 
 const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 const vector = (v: Vec): THREE.Vector3 => new THREE.Vector3(...v);
@@ -61,7 +63,8 @@ export class Stage {
   private bricks: Brick[] = [];
   /** The parts they show. */
   private shown: readonly Placed[] = [];
-  private cables: { cable: Cable; ends: [Socket, Socket] }[] = [];
+  private cables: Joined[] = [];
+  private readonly studio: Studio;
   private held: { root: THREE.Group; look: string } | null = null;
   private untilPuff = 0;
   /** Pixels at the bottom of the window covered by the board. */
@@ -86,7 +89,8 @@ export class Stage {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.pictures = portraits(this.renderer, kinds);
+    this.studio = new Studio(this.renderer);
+    this.pictures = portraits(this.studio, kinds);
     this.renderer.shadowMap.enabled = true;
     this.scene.background = new THREE.Color(palette.sky);
     this.scene.fog = new THREE.Fog(palette.sky, 45, 130);
@@ -140,30 +144,47 @@ export class Stage {
     this.aside.by.set(0, 0, 0);
     this.aside.speed.set(0, 0, 0);
     for (const o of this.outlines) o.visible = true;
-    for (const { copper } of this.bricks) copper?.dispose();
-    for (const { cable } of this.cables) cable.dispose();
-    this.machine.clear();
-    this.bricks = b.parts.map(brick);
+    this.scrap(this.machine, this.bricks, this.cables);
+    [this.bricks, this.cables] = this.assemble(b, this.machine);
     this.shown = b.parts;
-    b.parts.forEach((p, i) => {
-      const { root } = this.bricks[i]!;
-      root.position.set(...cellMiddle(p.at));
-      root.quaternion.copy(quaternionOf(p.turn));
-      this.machine.add(root);
-    });
-    const taken = filled(b.parts);
-    this.cables = b.cables.map(([i, j]) => {
-      const ends = [this.socket(b.parts, taken, i, j), this.socket(b.parts, taken, j, i)] as [Socket, Socket];
-      const cable = new Cable();
-      this.machine.add(cable.root);
-      return { cable, ends };
-    });
-    this.layCables();
     this.machine.position.y = 0;
-    this.stand.visible = standFree(taken);
+    this.stand.visible = standFree(filled(b.parts));
     this.puffs.clear();
     this.controls.maxDistance = FARTHEST;
     this.outside.reset();
+  }
+
+  private assemble(b: Blueprint, into: THREE.Group): [Brick[], Joined[]] {
+    const bricks = b.parts.map(brick);
+    b.parts.forEach((p, i) => {
+      const { root } = bricks[i]!;
+      root.position.set(...cellMiddle(p.at));
+      root.quaternion.copy(quaternionOf(p.turn));
+      into.add(root);
+    });
+    const taken = filled(b.parts);
+    const cables = b.cables.map(([i, j]): Joined => {
+      const cable = new Cable();
+      into.add(cable.root);
+      return { cable, ends: [this.socket(b.parts, taken, i, j), this.socket(b.parts, taken, j, i)] };
+    });
+    this.layCables(bricks, cables);
+    return [bricks, cables];
+  }
+
+  private scrap(root: THREE.Group, bricks: Brick[], cables: Joined[]): void {
+    for (const { copper } of bricks) copper?.dispose();
+    for (const { cable } of cables) cable.dispose();
+    root.clear();
+  }
+
+  /** A machine by itself, seen as it stands in the bay. Not from within a frame, which would leave it in the window. */
+  picture(b: Blueprint): string {
+    const root = new THREE.Group();
+    const [bricks, cables] = this.assemble(b, root);
+    const taken = this.studio.take(root);
+    this.scrap(root, bricks, cables);
+    return taken;
   }
 
   /** Plugs into the bare face that looks most towards the other end, or up. */
@@ -185,10 +206,10 @@ export class Stage {
     return { part, at: at.applyQuaternion(back), out: vector(best.out).applyQuaternion(back) };
   }
 
-  private layCables(): void {
-    for (const { cable, ends } of this.cables) {
+  private layCables(bricks = this.bricks, cables = this.cables): void {
+    for (const { cable, ends } of cables) {
       const [a, b] = ends.map(({ part, at, out }) => {
-        const { root } = this.bricks[part]!;
+        const { root } = bricks[part]!;
         return { at: at.clone().applyQuaternion(root.quaternion).add(root.position), out: out.clone().applyQuaternion(root.quaternion) };
       }) as [{ at: THREE.Vector3; out: THREE.Vector3 }, { at: THREE.Vector3; out: THREE.Vector3 }];
       cable.lay(a.at, a.out, b.at, b.out);

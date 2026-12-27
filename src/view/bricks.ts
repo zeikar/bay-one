@@ -257,44 +257,74 @@ export class Cable {
   }
 }
 
-/** A picture of each part for the shelf, taken once with the page's own renderer. */
-export function portraits(renderer: THREE.WebGLRenderer, all: readonly Kind[]): Record<Kind, string> {
-  const size = 176;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const c = canvas.getContext('2d')!;
-  const scene = new THREE.Scene();
-  const sun = new THREE.DirectionalLight(0xfff4de, 3.2);
-  sun.position.set(2, 4, 3);
-  scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x9fae9f, 2.1));
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
-  camera.position.set(1.6, 1.5, 2.6);
-  const before = { size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio() };
-  renderer.setPixelRatio(1);
-  renderer.setSize(size, size, false);
-  renderer.setClearColor(0, 0);
+/** Takes pictures on nothing, with the page's own renderer: a browser has only so many. */
+export class Studio {
+  private readonly canvas = document.createElement('canvas');
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+
+  constructor(private readonly renderer: THREE.WebGLRenderer) {
+    const sun = new THREE.DirectionalLight(0xfff4de, 3.2);
+    sun.position.set(2, 4, 3);
+    this.scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x9fae9f, 2.1));
+  }
+
+  /** From this way, `half` metres each way from its middle. */
+  private shoot(root: THREE.Object3D, from: THREE.Vector3, half: { x: number; y: number }, width: number, height: number): string {
+    const { renderer, canvas, scene, camera } = this;
+    const before = { size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio() };
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    renderer.setClearColor(0, 0);
+    Object.assign(camera, { left: -half.x, right: half.x, top: half.y, bottom: -half.y });
+    camera.updateProjectionMatrix();
+    camera.position.copy(from);
+    camera.lookAt(0, 0, 0);
+    scene.add(root);
+    renderer.render(scene, camera);
+    Object.assign(canvas, { width, height });
+    canvas.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+    scene.remove(root);
+    renderer.setPixelRatio(before.ratio);
+    renderer.setSize(before.size.x, before.size.y, false);
+    return canvas.toDataURL();
+  }
+
+  part(root: THREE.Object3D, half: number): string {
+    root.position.sub(new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3()));
+    return this.shoot(root, new THREE.Vector3(1.6, 1.5, 2.6), { x: half, y: half }, 176, 176);
+  }
+
+  /** As large as fits. */
+  take(root: THREE.Object3D): string {
+    const [width, height] = [256, 192];
+    const from = new THREE.Vector3(1.9, 2.55, 2.45).setLength(20);
+    const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(from, new THREE.Vector3(), up));
+    const flat = new THREE.Box3();
+    root.updateMatrixWorld(true);
+    // Part by part, as one box round all of it would leave wide margins.
+    for (const o of root.children) {
+      const { min, max } = new THREE.Box3().setFromObject(o);
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) flat.expandByPoint(new THREE.Vector3(x, y, z).applyQuaternion(turn.clone().invert()));
+    }
+    const size = flat.getSize(new THREE.Vector3());
+    root.position.sub(flat.getCenter(new THREE.Vector3()).applyQuaternion(turn));
+    const y = 0.52 * Math.max(size.y, (size.x * height) / width);
+    return this.shoot(root, from, { x: (y * width) / height, y }, width, height);
+  }
+}
+
+/** A picture of each part for the shelf. */
+export function portraits(studio: Studio, all: readonly Kind[]): Record<Kind, string> {
   const taken = all.map((kind): [Kind, string] => {
     const { root, copper, extend } = brick({ kind });
     extend?.(0.14);
     if (kind === 'eye') root.rotation.set(1.1, 0, -0.45);
     // Standing the way it would on a machine.
     if (kind === 'wheel' || kind === 'motor' || kind === 'axle') root.rotation.set(Math.PI / 2, 0, kind === 'wheel' ? 0 : -0.9);
-    scene.add(root);
-    const bounds = new THREE.Box3().setFromObject(root);
-    const middle = bounds.getCenter(new THREE.Vector3());
-    const half = { block: 0.17, axle: 0.17, motor: 0.17, eye: 0.17, lever: 0.21, battery: 0.21, piston: 0.29, wheel: 0.33, beam: 0.46, plate: 0.5 }[kind];
-    Object.assign(camera, { left: -half, right: half, top: half, bottom: -half });
-    camera.updateProjectionMatrix();
-    camera.lookAt(0, 0, 0);
-    root.position.sub(middle);
-    renderer.render(scene, camera);
-    c.clearRect(0, 0, size, size);
-    c.drawImage(renderer.domElement, 0, 0, size, size);
-    scene.remove(root);
+    const picture = studio.part(root, { block: 0.17, axle: 0.17, motor: 0.17, eye: 0.17, lever: 0.21, battery: 0.21, piston: 0.29, wheel: 0.33, beam: 0.46, plate: 0.5 }[kind]);
     copper?.dispose();
-    return [kind, canvas.toDataURL()];
+    return [kind, picture];
   });
-  renderer.setPixelRatio(before.ratio);
-  renderer.setSize(before.size.x, before.size.y, false);
   return Object.fromEntries(taken) as Record<Kind, string>;
 }

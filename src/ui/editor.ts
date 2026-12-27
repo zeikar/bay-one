@@ -6,7 +6,7 @@ import { eye } from '../sim/parts';
 import { DT } from '../sim/world';
 import { text } from '../i18n';
 import type { Fault, Lua } from '../script/lua';
-import { el } from './dom';
+import { el, modal } from './dom';
 
 /** How long the typing has to stop before the code is looked at. */
 const PAUSE = 400;
@@ -51,7 +51,7 @@ export class Editor {
   private readonly wrong = el('p', { className: 'wrong' });
   private readonly hint = el('p', {}, text.writeHint);
   private readonly write = el('button', { className: 'plain', type: 'button' }, text.writeDown);
-  readonly root = el('dialog', { className: 'editor' });
+  readonly root = modal('editor', text.code);
   private blueprint: Blueprint | null = null;
   /** The last run by hand, as code. */
   private driven: Written | null = null;
@@ -64,21 +64,11 @@ export class Editor {
     this.wrong.setAttribute('role', 'status');
     this.area.setAttribute('aria-label', text.code);
     this.area.setAttribute('autocorrect', 'off');
-    this.root.setAttribute('aria-label', text.code);
     this.root.append(el('h2', {}, text.code), el('p', { className: 'about' }, text.codeAbout), this.keys, this.eyes, this.area, this.wrong, el('div', { className: 'row' }, this.write, this.hint, close));
 
-    // Outside of here the same keys turn parts, take them off and raise the power.
-    this.root.addEventListener('keydown', (e) => e.stopPropagation());
     this.button.addEventListener('mousedown', (e) => e.preventDefault());
     this.button.addEventListener('click', () => this.open());
     close.addEventListener('click', () => this.root.close());
-    // Only a click that begins and ends beside it, or picking out some of the code with the mouse could close it.
-    let beside = false;
-    this.root.addEventListener('pointerdown', (e) => {
-      const { left, right, top, bottom } = this.root.getBoundingClientRect();
-      beside = e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom;
-    });
-    this.root.addEventListener('click', (e) => beside && e.target === this.root && this.root.close());
     this.root.addEventListener('close', () => this.keep());
     this.area.addEventListener('change', () => this.keep());
     this.area.addEventListener('input', () => {

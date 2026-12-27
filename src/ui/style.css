@@ -217,6 +217,10 @@ button {
   text-underline-offset: 0.2em;
 }
 
+.samples .mine {
+  font-weight: 600;
+}
+
 .corner {
   position: fixed;
   top: max(1.25rem, env(safe-area-inset-top));
@@ -406,9 +410,9 @@ button {
   outline-offset: -6px;
 }
 
-/* Where code is written */
+/* The windows over the bay, for code and for the player's machines */
 
-.editor {
+.modal {
   width: min(34rem, calc(100vw - 1.5rem));
   max-height: calc(100dvh - 1.5rem);
   margin: auto;
@@ -421,24 +425,24 @@ button {
   word-break: keep-all;
 }
 
-.editor[open] {
+.modal[open] {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
 }
 
-.editor::backdrop {
+.modal::backdrop {
   background: rgb(23 56 42 / 0.45);
 }
 
-.editor h2 {
+.modal h2 {
   font-family: 'Do Hyeon', sans-serif;
   font-weight: 400;
   font-size: 1.5rem;
   line-height: 1.2;
 }
 
-.editor p {
+.modal p {
   font-size: 0.9375rem;
 }
 
@@ -467,19 +471,108 @@ button {
   display: none;
 }
 
-.editor .row {
+.modal .row {
   display: flex;
   align-items: center;
   gap: 0.6rem;
 }
 
-.editor .row > :last-child {
+.modal .row > :last-child {
   margin-left: auto;
   flex: none;
 }
 
-.editor .plain {
+.modal .plain {
   background: var(--green);
+}
+
+.machines .row {
+  flex-wrap: wrap;
+}
+
+.machines .row p {
+  flex: 1 1 6rem;
+}
+
+.machines .row p:empty {
+  display: none;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(8.4rem, 46%), 1fr));
+  gap: 0.6rem;
+  /* Room for the outlines, which would be cut off. */
+  margin: -0.3rem;
+  padding: 0.3rem;
+  overflow: hidden auto;
+}
+
+.cards > p {
+  grid-column: 1 / -1;
+  padding: 1rem 0;
+}
+
+.machine {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.4rem;
+  border-radius: 8px;
+  background: #fffdf6;
+}
+
+/* The one in the bay. */
+.machine[aria-current] {
+  outline: 3px solid var(--yellow);
+}
+
+.machine .take {
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--green);
+}
+
+.machine .take:hover {
+  background: #9fc0a8;
+}
+
+.machine img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.machine .take span {
+  display: block;
+  padding: 0 0.45rem 0.2rem;
+  text-align: right;
+  font-size: 0.8125rem;
+}
+
+.machine input {
+  min-width: 0;
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  border-bottom: 2px solid var(--green);
+  background: none;
+  color: inherit;
+  font: 600 1rem/1.4 'IBM Plex Sans KR', sans-serif;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.machine div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.machine .plain {
+  padding: 0.3rem 0.1rem;
+  background: none;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 /* Out in the yard */
@@ -739,11 +832,18 @@ button {
     top: max(0.75rem, env(safe-area-inset-top));
   }
 
+  /* In as many rows as it takes to stay clear of the corner. */
   .samples {
-    grid-auto-flow: column;
+    display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     column-gap: 1rem;
+    max-width: calc(100vw - 15.5rem);
     padding-block: 0.35rem;
+  }
+
+  .samples button {
+    padding-block: 0.15rem;
   }
 
   .item img,
@@ -846,25 +946,30 @@ button {
   }
 
   /* As much of the code as there is room for. */
-  .editor {
+  .modal {
     padding: 0.6rem 0.9rem 0.7rem;
   }
 
-  .editor[open] {
+  .modal[open] {
     gap: 0.35rem;
   }
 
-  .editor h2 {
+  .modal h2 {
     display: none;
   }
 
-  .editor p {
+  .modal p {
     font-size: 0.875rem;
     line-height: 1.35;
   }
 
   .editor textarea {
     padding-block: 0.4rem;
+  }
+
+  /* Small enough to be seen whole. */
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr));
   }
 }
 

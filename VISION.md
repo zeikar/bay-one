@@ -62,6 +62,8 @@ Cause and effect must hold even where the numbers are simplified: what the playe
 - **The simulation knows nothing about the screen.** It can be tested without one, and the same machine run the same way always does the same thing.
 - **A machine is a blueprint, saved as JSON.** Blueprints are what people share and take apart.
 
+And one for the garage: **looking at another machine never costs a player their own.** They save the ones they want to keep, and the one they were building is kept for them when they go on with another.
+
 ## How it grows
 
 Each step waits until the one before it is fun.

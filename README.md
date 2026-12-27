@@ -38,7 +38,7 @@ end
 
 That is all of the frog's. A machine with eyes can also ask how many metres off things are, as the rover does: `look(1) < 1` is something in its way, and `look(2) > 0.4`, from an eye that looks down, is an edge. Drive a machine by hand, come back, and the game writes your run down as code. While the code drives, a key you press yourself goes first.
 
-The machine is kept in the page's address, and Copy link at the bottom shares it. The browser also remembers the last one you built.
+The machine is kept in the page's address, and Copy link at the bottom shares it. Saved, below the examples, keeps as many machines as you like in this browser, with a picture and a name. The browser also remembers the last one you built, and puts it there too when you go on with another machine.
 
 ## How it works
 
